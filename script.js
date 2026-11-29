@@ -102,7 +102,6 @@ const TEXT = {
   more: "more",
   now: "now",
   contributions: (n) => `${n} contribution${n === 1 ? "" : "s"}`,
-  inYear: (n) => `${n} contributions in the last year`,
   ariaYear: (n) => `${n} GitHub contributions in the last year`,
 };
 
@@ -1025,11 +1024,32 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
     meta.querySelectorAll("a").forEach(addLinkGlitch);
     legend.innerHTML =
       TEXT.less + GLYPHS.map((g, i) => `<span class="l${i}">${g}</span>`).join("") + TEXT.more;
-    grid.title = TEXT.inYear(total);
     fig.setAttribute("aria-label", TEXT.ariaYear(total));
     grid.querySelectorAll("span[data-date]").forEach((s) => {
-      s.title = `${TEXT.contributions(+s.dataset.count)} · ${fmtDate.format(new Date(s.dataset.date + "T00:00:00"))}`;
+      s.dataset.tip = `${TEXT.contributions(+s.dataset.count)} · ${fmtDate.format(new Date(s.dataset.date + "T00:00:00"))}`;
     });
+
+    // Our own bubble for the hovered day, since the browser's title bubble cannot be styled.
+    // It lives on <body> so no transformed ancestor shifts its fixed position
+    const tip = document.createElement("div");
+    tip.className = "contrib-tip";
+    tip.hidden = true;
+    tip.setAttribute("aria-hidden", "true");
+    document.body.append(tip);
+    const hideTip = () => (tip.hidden = true);
+    grid.addEventListener("pointerover", (e) => {
+      const day = e.target.closest("span[data-tip]");
+      if (!day) return;
+      tip.textContent = day.dataset.tip;
+      tip.hidden = false;
+      const box = day.getBoundingClientRect();
+      // Centered over the day, but kept inside the screen near its edges
+      const half = tip.offsetWidth / 2;
+      tip.style.left = `${Math.min(innerWidth - half - 8, Math.max(half + 8, box.left + box.width / 2))}px`;
+      tip.style.top = `${box.top - 8}px`;
+    });
+    grid.addEventListener("pointerleave", hideTip);
+    addEventListener("scroll", hideTip, { passive: true });
     fig.hidden = false;
 
     if (reduce) return;
