@@ -936,7 +936,7 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
     const p = POINTS[i];
     current = i;
     body.replaceChildren(...p.li.childNodes);
-    pathEl.textContent = `~/climb/${p.year ?? "now"}`;
+    pathEl.textContent = `~/climb/${p.year ?? TEXT.now}`;
     panel.hidden = false;
     fig.classList.add("dim");
     root.classList.add("mtn-open");

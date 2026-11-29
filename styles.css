@@ -232,8 +232,13 @@ p a:focus-visible,
 .link-glitch::after {
   content: attr(data-text);
   position: absolute;
-  left: 0;
-  top: 0;
+  /* The copy has to land on the letters themselves: it covers the link's box, takes the
+     same padding (buttons) and centers its line (an inline link's box is shorter than the
+     line height, so pinning the copy to the top would push it down) */
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: inherit;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
@@ -495,7 +500,7 @@ html:not([data-view]) .route [data-nav="mountain"] { display: none; }
   container-type: inline-size;
   transition: opacity .3s ease, filter .3s ease;
 }
-.mtn.dim { opacity: .22; filter: blur(1.5px); }
+.mtn.dim { opacity: .85; }
 .mtn-stage { position: relative; }
 .mtn-art {
   font-size: calc(100cqw / 84); /* fallback until script.js measures the real glyph width */
@@ -608,56 +613,6 @@ html:not([data-view]) .route [data-nav="mountain"] { display: none; }
 .mtn-pt:focus-visible { outline: 1px solid var(--route); outline-offset: 2px; }
 @keyframes ping { 50% { opacity: .45; } }
 
-/* Panel del punto: la montaña queda atenuada detrás */
-html.mtn-open { overflow: hidden; }
-.mtn-panel {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: color-mix(in srgb, var(--bg) 55%, transparent);
-  animation: fade .2s ease both;
-}
-.mtn-panel[hidden] { display: none; }
-.mtn-card {
-  width: min(640px, 100%);
-  max-height: min(86vh, 760px);
-  overflow: auto;
-  background: var(--bg);
-  border: 1px solid var(--c4);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bg) 70%, transparent), 0 0 40px color-mix(in srgb, var(--purple) 35%, transparent);
-}
-.mtn-bar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 14px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-  letter-spacing: .1em;
-  color: var(--muted);
-}
-.mtn-close { background: none; border: 0; color: var(--gold); font: inherit; letter-spacing: inherit; cursor: pointer; }
-.mtn-close:hover,
-.mtn-close:focus-visible { color: var(--fg); outline: none; }
-.mtn-body { padding: 18px 20px 22px; }
-.mtn-body .when { display: block; font-size: 12px; letter-spacing: .1em; color: var(--muted); }
-.mtn-body h4 { font-size: 14px; font-weight: 400; letter-spacing: .06em; color: var(--c4); margin: 4px 0 6px; }
-.mtn-body p { color: var(--muted); max-width: 70ch; }
-.mtn-body .entry-link { display: inline-block; margin-top: 8px; font-size: 12px; letter-spacing: .1em; color: var(--muted); }
-.mtn-body .entry-link:hover,
-.mtn-body .entry-link:focus-visible {
-  color: var(--fg);
-  background-image: linear-gradient(90deg, var(--gold), var(--purple));
-  outline: none;
-}
-
 /* Glitch grande al cambiar de vista: dos copias de la página (morada y dorada)
    cortadas en franjas, más ruido y líneas de escaneo. Lo arma script.js. */
 .bigglitch { position: fixed; inset: 0; z-index: 200; overflow: hidden; pointer-events: none; }
@@ -763,39 +718,120 @@ html[data-view="mountain"] .page { padding-top: clamp(28px, 6vh, 56px); }
 html[data-view="mountain"] .top { margin-bottom: 8px; }
 html[data-view="mountain"] .back { margin-bottom: 4px; }
 
-/* Point panel, restyled like the rest of the map: a terminal window with a red top edge,
-   a prompt-style title and the clips as a grid of thumbnails with a [ play ] tag */
-.mtn-card {
-  width: min(600px, 100%);
-  border: 1px solid var(--line);
-  border-top: 2px solid var(--route);
-  box-shadow: 0 24px 60px color-mix(in srgb, #000 55%, transparent);
+/* Point panel: a minimal frosted-glass sheet, translucent so the mountain keeps showing
+   through, dressed in the site's own voice: mono uppercase, the pixel face for titles and
+   the sunset, gold and violet of the map */
+html.mtn-open { overflow: hidden; }
+.mtn-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--bg) 12%, transparent);
+  /* No fade here: an ancestor with animated opacity would switch the card's blur off */
 }
-.mtn-bar { padding: 10px 16px; border-bottom: 1px dashed var(--line); }
-.mtn-path::before { content: "●"; margin-right: 8px; color: var(--route); font-size: 10px; vertical-align: 1px; }
-.mtn-close { color: var(--muted); }
-.mtn-body { padding: 20px 20px 24px; }
-.mtn-body .when { color: var(--route); }
-.mtn-body h4 {
-  margin: 6px 0 8px;
-  font-family: "VT323", var(--font);
-  font-size: 26px;
-  line-height: 1.05;
-  letter-spacing: .08em;
-  color: var(--fg);
+.mtn-panel[hidden] { display: none; }
+.mtn-card {
+  --glass: rgba(30, 24, 48, .34);
+  --glass-edge: color-mix(in srgb, var(--purple) 34%, transparent);
+  --glass-fill: color-mix(in srgb, var(--purple) 12%, transparent);
+  --glass-text: rgba(255, 255, 255, .74);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(86vh, 760px);
+  overflow: hidden;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  border-radius: 16px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .45), 0 0 48px color-mix(in srgb, var(--purple) 18%, transparent);
+  -webkit-backdrop-filter: blur(7px) saturate(180%);
+  backdrop-filter: blur(7px) saturate(180%);
+  animation: rise .28s ease both;
+}
+:root[data-theme="light"] .mtn-card {
+  --glass: rgba(255, 255, 255, .46);
+  --glass-text: rgba(0, 0, 0, .72);
+  box-shadow: 0 30px 80px rgba(40, 20, 80, .18);
+}
+/* A hairline of the sunset fading into gold and violet along the top edge */
+.mtn-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, var(--route), var(--gold), var(--purple), transparent);
+}
+.mtn-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 14px 0 24px;
+}
+.mtn-path { font-size: 11px; letter-spacing: .14em; color: var(--muted); }
+.mtn-path::before { content: "●"; margin-right: 8px; font-size: 9px; vertical-align: 1px; color: var(--route); }
+.mtn-close {
+  display: grid;
+  place-items: center;
+  padding: 5px 10px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 8px;
+  background: var(--glass-fill);
+  color: var(--glass-text);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: .14em;
   text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color .2s, color .2s;
+}
+.mtn-close:hover { color: var(--fg); border-color: var(--route); }
+.mtn-close:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
+/* Only the body scrolls, so the close button never floats over the text */
+.mtn-body { overflow: auto; padding: 12px 24px 24px; }
+.mtn-body .when { display: block; margin-bottom: 4px; font-size: 11px; letter-spacing: .14em; color: var(--route); }
+.mtn-body h4 {
+  margin: 0 0 10px;
+  font-family: "VT323", var(--font);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: .1em;
+  color: var(--fg);
 }
 .mtn-body h4::before { content: "> "; color: var(--route); }
-.mtn-body p { font-size: 13px; line-height: 1.65; }
+.mtn-body p { max-width: 60ch; font-size: 13px; line-height: 1.7; color: var(--glass-text); }
 .mtn-body .entry-link {
-  margin-top: 14px;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
+  display: inline-block;
+  margin-top: 18px;
+  padding: 7px 14px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 8px;
+  background: var(--glass-fill);
   background-image: none;
+  font-size: 12px;
+  letter-spacing: .12em;
   color: var(--fg);
+  transition: border-color .2s;
 }
-.mtn-body .entry-link:hover,
-.mtn-body .entry-link:focus-visible { border-color: var(--route); background-image: none; color: var(--fg); }
+.mtn-body .entry-link:hover { border-color: var(--route); background-image: none; color: var(--fg); }
+.mtn-body .entry-link:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; background-image: none; color: var(--fg); }
+
+/* A project without a public URL yet: same shape as the link, but dashed and not clickable */
+.mtn-body .entry-soon {
+  display: inline-block;
+  margin-top: 18px;
+  padding: 7px 14px;
+  border: 1px dashed var(--glass-edge);
+  border-radius: 8px;
+  font-size: 12px;
+  letter-spacing: .12em;
+  color: var(--muted);
+}
 
 .mtn-body .clips { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
 .mtn-body .clip, .mtn-body .clip.clip--wide { width: auto; }
@@ -807,14 +843,16 @@ html[data-view="mountain"] .back { margin-bottom: 4px; }
   gap: 8px 10px;
   padding: 0;
 }
+.mtn-body .clip summary:focus-visible { outline: 2px solid var(--route); border-radius: 10px; }
 .mtn-body .clip-thumb {
   grid-column: 1 / -1;
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-edge);
+  border-radius: 10px;
   transition: border-color .2s, filter .2s;
-  filter: saturate(.75) brightness(.85);
+  filter: saturate(.8) brightness(.88);
 }
 .mtn-body .clip summary::before {
   content: "[ play ]";
@@ -823,24 +861,21 @@ html[data-view="mountain"] .back { margin-bottom: 4px; }
   aspect-ratio: 16 / 9;
   display: grid;
   place-items: center;
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: .14em;
-  color: var(--fg);
-  text-shadow: 0 0 8px #000;
+  color: #fff;
+  /* Follows the letters only: keeps the tag readable over bright thumbnails */
+  text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 10px #000;
   pointer-events: none;
   z-index: 1; /* the thumbnail has a filter, which would otherwise paint over it */
 }
 .mtn-body .clip[open] summary::before { display: none; }
 .mtn-body .clip summary:hover .clip-thumb { border-color: var(--route); filter: none; }
 .mtn-body .clip summary::after { color: var(--route); }
-.mtn-body .clip-name { color: var(--fg); }
-.mtn-body .clip-action { grid-column: 1; }
+.mtn-body .clip-name { font-size: 12px; letter-spacing: .12em; color: var(--fg); }
+/* The play button already says it */
+.mtn-body .clip-action { display: none; }
 @media (max-width: 640px) { .mtn-body .clips { grid-template-columns: 1fr; } }
-
-/* Inside the point panel the colored glitch copies of links and labels are off: they jittered
-   next to the thumbnails every time the panel opened under the cursor */
-.mtn-body .link-glitch::before,
-.mtn-body .link-glitch::after { display: none; }
 
 /* In the panel a video plays in the thumbnail's own slot: the thumbnail keeps its space but
    is hidden, and the player is laid over exactly that 16:9 box, so no second screen opens
@@ -853,6 +888,8 @@ html[data-view="mountain"] .back { margin-bottom: 4px; }
   left: 0;
   width: 100%;
   margin: 0;
+  border: 0;
+  border-radius: 10px;
   aspect-ratio: 16 / 9;
   object-fit: contain;
 }
