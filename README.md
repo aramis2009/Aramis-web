@@ -4,11 +4,11 @@
 
 ## Today
 
-Software Engineer at [Reffactor](https://reffactor.com/). I work on a commissions engine for health insurance sales teams, tracing bugs through a production system and learning to move carefully in a space where mistakes mean real money.
+Software Engineer at [Dropout Capital](https://www.dropout.cl).
 
 ## Education
 
-Currently a high school student at British Royal School. Next year I'm dropping out to study at an online school, so I can dedicate more time to my projects and work.
+I'M FINISHING HIGH SCHOOL THROUGH INDEPENDENT EXAMS TO FOCUS ON WORK
 
 ## Links
 
