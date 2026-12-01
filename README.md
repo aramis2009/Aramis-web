@@ -8,7 +8,7 @@ Software Engineer at [Dropout Capital](https://www.dropout.cl).
 
 ## Education
 
-I'M FINISHING HIGH SCHOOL THROUGH INDEPENDENT EXAMS TO FOCUS ON WORK
+I'm finishing high school through exams to focus on work
 
 ## Links
 
