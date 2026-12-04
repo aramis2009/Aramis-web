@@ -913,8 +913,10 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
       // encrypt() wraps text in a visual (scrambled) copy plus an .sr-only original
       const h4 = p.li.querySelector("h4");
       const title = (h4?.querySelector(".sr-only") || h4)?.textContent.trim() || "";
-      // A year shown by the point just below is not repeated; screen readers still get it
-      b.querySelector(".pt-year").textContent = p.repeat ? "" : (p.year ?? TEXT.now);
+      // A year shown by the point just below is not repeated, and the year still running is
+      // not labelled yet (it shows up by itself once it is over); screen readers still get both
+      const running = p.year === String(new Date().getFullYear());
+      b.querySelector(".pt-year").textContent = p.repeat || running ? "" : (p.year ?? TEXT.now);
       b.querySelector(".pt-name").textContent = title;
       b.setAttribute("aria-label", `${p.year ?? TEXT.now} — ${title}`);
     });
