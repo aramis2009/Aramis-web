@@ -4,7 +4,7 @@
 
 ## Today
 
-Software Engineer at [Dropout Capital](https://www.dropout.cl).
+Full-stack & AI Engineer at [Dropout Capital](https://www.dropout.cl).
 
 ## Education
 
