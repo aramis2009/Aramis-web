@@ -517,7 +517,7 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   const PHONE = matchMedia("(max-width: 640px)").matches;
   const SHEET = PHONE
     ? { cols: 12, count: 108, w: 288, h: 360, fps: 20, src: "assets/hackathon/win-frames-phone.jpg?v=3" }
-    : { cols: 9, count: 108, w: 320, h: 180, fps: 20, src: "assets/hackathon/win-frames.jpg?v=3" };
+    : { cols: 9, count: 108, w: 480, h: 270, fps: 20, src: "assets/hackathon/win-frames-desktop.jpg" };
   const DURATION = SHEET.count / SHEET.fps;
   // Never attached to the page: removing the intro would pause it and cut off its fade-out
   const audio = new Audio();
@@ -533,7 +533,7 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   // falls back and leaves the people and the check
   // On phones the check paper is the brightest thing in frame and clipped to pure white, which
   // hid its printing; a higher white point keeps the paper just short of the top of the ramp
-  const BLACK = 0.1, WHITE = PHONE ? 1.02 : 0.86;
+  const BLACK = 0.1, WHITE = PHONE ? 1.02 : 0.98;
   // Strokes thinner than a character average out to the paper around them. Pushing each cell
   // away from its neighbours brings them back, so the amount on the check can be read.
   const SHARPEN = PHONE ? 3.2 : 2.4;
@@ -553,33 +553,97 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   // The big glitch swaps the page 480ms in, so it starts that much before the clip ends
   const GLITCH_LEAD = 0.5;
   let size = 0, cellW = 0, cols = 0, rows = 0, top = 0, began = 0;
+  // What draw() reads from; desktop swaps in a decoded copy
+  let frames = sheet, steady = null;
   let frame = 0, last = 0, entered = false, playing = false, over = false, timer = 0;
 
   function resize() {
     const { width, height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
     // Phones are 3x and the characters are small: capped at 2x they look soft
-    const dpr = Math.min(devicePixelRatio || 1, PHONE ? 3 : 2);
+    // Wide monitors are capped too: every pixel of the clip is written by hand on desktop
+    const dpr = PHONE ? Math.min(devicePixelRatio || 1, 3)
+      : Math.min(devicePixelRatio || 1, 2, Math.max(1, 3200 / width));
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // The sign is mostly curves, so it gets finer characters than the clip
-    size = width <= 640 ? 4 : 6;
+    // On desktop the clip gets about as many columns as the sheet has pixels, which is all the
+    // detail there is; 1x screens need bigger characters or they turn into smudges
+    size = width <= 640 ? 4 : !playing ? 6 : Math.max(dpr < 1.5 ? 7 : 5, width / 290);
     // Resizing a canvas resets its context, so the font is set again here
     ctx.font = `${size}px ${getComputedStyle(document.body).fontFamily}`;
     ctx.textBaseline = "top";
     ctx.fillStyle = getComputedStyle(root).getPropertyValue("--fg").trim();
     cellW = ctx.measureText("@").width;
+    const stamped = playing && !PHONE;
+    if (stamped) {
+      // Whole device pixels per cell, so every character lands equally sharp
+      size = Math.round(size * dpr) / dpr;
+      cellW = Math.round(size * 0.6 * dpr) / dpr;
+    }
     const phone = width <= 640;
     // Phones keep the clip high, right under the buttons, with room for the caption below it
     const band = !playing ? height
       : phone ? Math.min(height - PHONE_TOP - PHONE_CAPTION, width / MIN_RATIO)
-      : Math.min(height, width * SHEET.h / SHEET.w);
+      : Math.min(height, width / MIN_RATIO);
     top = !playing ? 0 : phone ? PHONE_TOP : (height - band) / 2;
     intro.style.setProperty("--band-end", `${top + band}px`);
     cols = sample.width = Math.ceil(width / cellW);
     rows = sample.height = Math.ceil(band / size);
     if (!playing) shapeInfinity(width, height);
+    if (stamped) makeStamps(dpr);
+  }
+
+  // ---- Desktop clip: characters stamped from ready-made pixels ----
+  // Drawing this many small characters as text takes longer than a screen refresh and the
+  // clip stutters, so each character is drawn once per color and then copied
+  let stamps = null;
+  function makeStamps(dpr) {
+    const w = Math.round(cellW * dpr), h = Math.round(size * dpr);
+    const atlas = document.createElement("canvas");
+    atlas.width = w;
+    atlas.height = h * RAMP.length * TONES.length;
+    const pen = atlas.getContext("2d", { willReadFrequently: true });
+    const face = getComputedStyle(document.body).fontFamily;
+    pen.font = `600 100px ${face}`;
+    // As large as the cell allows without cutting the sides off
+    pen.font = `600 ${Math.min(h, (w / pen.measureText("@").width) * 100)}px ${face}`;
+    pen.textAlign = "center";
+    pen.textBaseline = "middle";
+    const css = getComputedStyle(root);
+    TONES.forEach(([, token], t) => {
+      pen.fillStyle = css.getPropertyValue(token).trim();
+      [...RAMP].forEach((ch, n) => {
+        const y = (t * RAMP.length + n) * h;
+        // Clipped to its own cell, or a tall character would leak into the next stamp
+        pen.save();
+        pen.beginPath();
+        pen.rect(0, y, w, h);
+        pen.clip();
+        pen.fillText(ch, w / 2, y + h / 2);
+        pen.restore();
+      });
+    });
+    const image = ctx.createImageData(cols * w, rows * h);
+    stamps = {
+      w, h, image,
+      from: new Uint32Array(pen.getImageData(0, 0, w, atlas.height).data.buffer),
+      to: new Uint32Array(image.data.buffer),
+      shown: new Uint8Array(cols * rows),
+      y: Math.round(top * dpr),
+    };
+  }
+
+  function stamp(i, which) {
+    const { w, h, from, to, shown } = stamps;
+    if (shown[i] === which) return;
+    shown[i] = which;
+    const stride = cols * w;
+    let a = which * w * h, b = Math.floor(i / cols) * h * stride + (i % cols) * w;
+    for (let y = 0; y < h; y++, b += stride - w) {
+      for (let x = 0; x < w; x++) to[b++] = from[a++];
+    }
   }
 
   // ---- Gate: an infinity sign in the same characters as the clip ----
@@ -682,7 +746,7 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
     const n = Math.min(SHEET.count - 1, Math.floor(time * SHEET.fps));
     const focus = FOCUS.find(([until]) => time < until)[1];
     const sx = Math.min(vw - sw, Math.max(0, vw * focus - sw / 2));
-    sampleCtx.drawImage(sheet, (n % SHEET.cols) * vw + sx, Math.floor(n / SHEET.cols) * vh + (vh - sh) / 2, sw, sh, 0, 0, cols, rows);
+    sampleCtx.drawImage(frames, (n % SHEET.cols) * vw + sx, Math.floor(n / SHEET.cols) * vh + (vh - sh) / 2, sw, sh, 0, 0, cols, rows);
     const { data } = sampleCtx.getImageData(0, 0, cols, rows);
     // Dense characters are dark on the light theme, so the ramp flips to avoid a negative image
     const invert = currentTheme() === "light";
@@ -690,7 +754,17 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
     for (let i = 0; i < lum.length; i++) {
       lum[i] = data[i * 4] / 255;
     }
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!PHONE) {
+      // Video noise makes still areas flicker between two characters; small changes are eased
+      // in, while real movement and cuts pass untouched
+      if (steady?.length === lum.length) {
+        for (let i = 0; i < lum.length; i++) {
+          if (Math.abs(lum[i] - steady[i]) < 0.05) lum[i] = steady[i] + (lum[i] - steady[i]) * 0.3;
+        }
+      }
+      steady = lum;
+    }
+    if (!stamps) ctx.clearRect(0, 0, canvas.width, canvas.height);
     const css = getComputedStyle(root);
     const inks = TONES.map(([, token]) => css.getPropertyValue(token).trim());
     for (let y = 0; y < rows; y++) {
@@ -703,8 +777,12 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
         const around = (lum[i + up] + lum[i + down] + lum[x ? i - 1 : i] + lum[x < cols - 1 ? i + 1 : i]) / 4;
         const sharp = lum[i] + (lum[i] - around) * SHARPEN;
         const light = Math.min(1, Math.max(0, (sharp - BLACK) / (WHITE - BLACK)));
-        const ch = RAMP[Math.round((invert ? 1 - light : light) * edge * (RAMP.length - 1))];
+        // Small characters cover less of their cell, so the midtones, mostly faces, are lifted
+        const lifted = PHONE ? light : light ** 0.65;
+        const level = Math.round((invert ? 1 - lifted : lifted) * edge * (RAMP.length - 1));
         const tone = TONES.findIndex(([until]) => light <= until);
+        if (stamps) { stamp(i, tone * RAMP.length + level); continue; }
+        const ch = RAMP[level];
         for (let t = 0; t < lines.length; t++) lines[t] += t === tone ? ch : " ";
       }
       // One pass per color: a full line of text is far cheaper to draw than loose characters
@@ -714,6 +792,7 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
         ctx.fillText(line, 0, top + y * size);
       });
     }
+    if (stamps) ctx.putImageData(stamps.image, 0, stamps.y);
   }
 
   function loop(now) {
@@ -772,6 +851,9 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
     audio.play().catch(() => {});
     try {
       await sheet.decode();
+      // Browsers may drop a decoded image and decode it again mid-clip, which shows as a
+      // freeze on a sheet this large; a bitmap stays decoded
+      if (!PHONE) frames = await createImageBitmap(sheet);
     } catch {
       leave({ glitch: false });
       return;
