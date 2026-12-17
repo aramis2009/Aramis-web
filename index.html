@@ -23,9 +23,33 @@
     } catch (e) {}
     // The landing page is just the name and the mini mountain; #map opens the big mountain
     document.documentElement.dataset.view = ["#map", "#journey"].includes(location.hash) ? "mountain" : "start";
+    // The hackathon intro plays once per visit and only on the landing. It is decided before the
+    // first paint so the landing does not flash under it.
+    try {
+      if (document.documentElement.dataset.view === "start" && !sessionStorage.getItem("introSeen") &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches && !navigator.connection?.saveData) {
+        document.documentElement.dataset.intro = "on";
+      }
+    } catch (e) {}
   </script>
 </head>
 <body>
+  <!-- Hackathon intro: script.js redraws the clip as ASCII and then removes the whole element.
+       It sits outside .page because the big glitch transforms .page. -->
+  <div class="win-intro" id="winIntro">
+    <canvas aria-hidden="true"></canvas>
+    <!-- The infinity sign itself is drawn on the canvas, with the same characters as the clip -->
+    <button type="button" class="win-enter" aria-label="Enter"></button>
+    <p class="win-caption">
+      <span class="win-title">Infrastructure &amp; Dev Tools track winner</span>
+      <span>Hack Infra Futuro · Chile's largest hackathon</span>
+    </p>
+    <div class="win-controls">
+      <button type="button" class="win-sound">♪ Sound off</button>
+      <button type="button" class="win-skip">Skip</button>
+    </div>
+  </div>
+
   <main class="page">
     <header class="top">
       <div class="identity">
@@ -300,6 +324,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="script.js"></script>
+  <!-- Without the script nothing would ever close the intro -->
+  <script src="script.js" onerror="delete document.documentElement.dataset.intro"></script>
 </body>
 </html>

@@ -501,6 +501,295 @@ document.addEventListener("click", (e) => {
 });
 addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
 
+// ---------- Hackathon intro ----------
+// A five-second clip redrawn as ASCII over the landing, which then takes over through the
+// same big glitch that joins the views.
+(function winIntro() {
+  const intro = document.getElementById("winIntro");
+  if (!intro) return;
+  if (root.dataset.intro !== "on") { intro.remove(); return; }
+  // The clip ships as one sheet of gray frames, not as a video: phones are free to show a
+  // <video> in their own player or refuse to play it, and either one loses the ASCII
+  const sheet = new Image();
+  const SHEET = { cols: 9, count: 108, w: 320, h: 180, fps: 20 };
+  const DURATION = SHEET.count / SHEET.fps;
+  // Never attached to the page: removing the intro would pause it and cut off its fade-out
+  const audio = new Audio();
+  const soundBtn = intro.querySelector(".win-sound");
+  const canvas = intro.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  // One pixel per character: the browser's downscale does the averaging
+  const sample = document.createElement("canvas");
+  const sampleCtx = sample.getContext("2d", { willReadFrequently: true });
+  const RAMP = " .:-=+*#%@";
+  const FPS = 20;
+  // The sheet's gray favors blue over red: the orange wood wall has almost no blue, so it
+  // falls back and leaves the people and the check
+  const BLACK = 0.1, WHITE = 0.86;
+  // Strokes thinner than a character average out to the paper around them. Pushing each cell
+  // away from its neighbours brings them back, so the amount on the check can be read.
+  const SHARPEN = 2.4;
+  // Phones would crop a full-height frame down to a sliver, so there the clip is a centered
+  // band no narrower than this ratio, which is what the prize check needs to fit
+  const MIN_RATIO = 0.8;
+  // The glitch's purple and gold, by brightness, as [up to, color]. Gold is kept for the
+  // brightest tones so that it lands on the prize check
+  const TONES = [[0.62, "--purple"], [1, "--gold"]];
+  const PHONE_TOP = 56, PHONE_CAPTION = 130;
+  // Where the team stands in each shot, as [until second, fraction of the width]; narrow
+  // screens only see part of the frame and follow it
+  const FOCUS = [[1.6, 0.45], [2.8, 0.35], [Infinity, 0.46]];
+  // The sheet downloads while the gate waits. If it is still missing this long after the
+  // press, the visitor goes straight in
+  const LOAD_LIMIT = 4000;
+  // The big glitch swaps the page 480ms in, so it starts that much before the clip ends
+  const GLITCH_LEAD = 0.5;
+  let size = 0, cellW = 0, cols = 0, rows = 0, top = 0, began = 0;
+  let frame = 0, last = 0, entered = false, playing = false, over = false, timer = 0;
+
+  function resize() {
+    const { width, height } = canvas.getBoundingClientRect();
+    if (!width || !height) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    size = width <= 640 ? 5 : 8;
+    // Resizing a canvas resets its context, so the font is set again here
+    ctx.font = `${size}px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.textBaseline = "top";
+    ctx.fillStyle = getComputedStyle(root).getPropertyValue("--fg").trim();
+    cellW = ctx.measureText("@").width;
+    const phone = width <= 640;
+    // Phones keep the clip high, right under the buttons, with room for the caption below it
+    const band = !playing ? height
+      : phone ? Math.min(height - PHONE_TOP - PHONE_CAPTION, width / MIN_RATIO)
+      : Math.min(height, width / MIN_RATIO);
+    top = !playing ? 0 : phone ? PHONE_TOP : (height - band) / 2;
+    intro.style.setProperty("--band-end", `${top + band}px`);
+    cols = sample.width = Math.ceil(width / cellW);
+    rows = sample.height = Math.ceil(band / size);
+    if (!playing) shapeInfinity(width, height);
+  }
+
+  // ---- Gate: an infinity sign in the same characters as the clip ----
+  let dist = null, along = null, reach = 0;
+
+  // Distance from every cell to the curve, and how far along it the nearest point is. Only a
+  // resize changes them, so each frame just shades
+  function shapeInfinity(width, height) {
+    reach = Math.min(width * 0.36, height * 0.5, 190);
+    const N = 160;
+    const px = new Float32Array(N), py = new Float32Array(N);
+    for (let k = 0; k < N; k++) {
+      const t = (k / N) * 2 * Math.PI, d = 1 + Math.sin(t) ** 2;
+      px[k] = width / 2 + (reach * Math.cos(t)) / d;
+      py[k] = height / 2 + (reach * 1.25 * Math.sin(t) * Math.cos(t)) / d;
+    }
+    dist = new Float32Array(cols * rows);
+    along = new Float32Array(cols * rows);
+    for (let i = 0; i < dist.length; i++) {
+      const x = ((i % cols) + 0.5) * cellW, y = (Math.floor(i / cols) + 0.5) * size;
+      let best = Infinity, at = 0;
+      for (let k = 0; k < N; k++) {
+        const d = (px[k] - x) ** 2 + (py[k] - y) ** 2;
+        if (d < best) { best = d; at = k; }
+      }
+      dist[i] = Math.sqrt(best);
+      along[i] = at / N;
+    }
+  }
+
+  // The name sits small and dim behind the sign, one word seen through each loop. It is set in
+  // the page's terminal face because letters built out of cells are unreadable at this size
+  function drawName(tube) {
+    const px = Math.round(reach * 0.19), step = px * 0.5;
+    const midX = (cols * cellW) / 2, midY = canvas.getBoundingClientRect().height / 2;
+    ctx.save();
+    ctx.font = `${px}px VT323, monospace`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.globalAlpha = 0.55;
+    // Letter by letter: canvas letter spacing is missing in older Safari
+    [["ARAMIS", -0.56], ["BERTON", 0.56]].forEach(([word, at]) => {
+      [...word].forEach((ch, n) => ctx.fillText(ch, midX + at * reach + (n - 2.5) * step, midY));
+    });
+    ctx.restore();
+    // Whatever the sign passes over is erased, so the sign stays in front
+    for (let i = 0; i < dist.length; i++) {
+      if (dist[i] < tube * 1.3) ctx.clearRect((i % cols) * cellW, Math.floor(i / cols) * size, cellW, size);
+    }
+  }
+
+  // A single slow light along the curve: enough to look alive and pressable, and nothing else
+  function drawGate(time) {
+    if (!dist) return;
+    const tube = reach * 0.1;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawName(tube);
+    for (let y = 0; y < rows; y++) {
+      let line = "";
+      for (let x = 0; x < cols; x++) {
+        const i = y * cols + x, d = dist[i];
+        let v = 0;
+        if (d < tube) {
+          const glow = (1 + Math.cos(2 * Math.PI * (along[i] - time * 0.2))) / 2;
+          v = Math.sqrt(1 - (d / tube) ** 2) * (0.6 + 0.4 * glow ** 2);
+        }
+        line += RAMP[Math.round(v * (RAMP.length - 1))];
+      }
+      ctx.fillText(line, 0, y * size);
+    }
+  }
+
+  function draw(time) {
+    if (!cols) return;
+    // Same crop as object-fit: cover, measured in page pixels because characters are not square
+    const vw = SHEET.w, vh = SHEET.h;
+    const ratio = (cols * cellW) / (rows * size);
+    const sw = Math.min(vw, vh * ratio), sh = Math.min(vh, vw / ratio);
+    const n = Math.min(SHEET.count - 1, Math.floor(time * SHEET.fps));
+    const focus = FOCUS.find(([until]) => time < until)[1];
+    const sx = Math.min(vw - sw, Math.max(0, vw * focus - sw / 2));
+    sampleCtx.drawImage(sheet, (n % SHEET.cols) * vw + sx, Math.floor(n / SHEET.cols) * vh + (vh - sh) / 2, sw, sh, 0, 0, cols, rows);
+    const { data } = sampleCtx.getImageData(0, 0, cols, rows);
+    // Dense characters are dark on the light theme, so the ramp flips to avoid a negative image
+    const invert = currentTheme() === "light";
+    const lum = new Float32Array(cols * rows);
+    for (let i = 0; i < lum.length; i++) {
+      lum[i] = data[i * 4] / 255;
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const css = getComputedStyle(root);
+    const inks = TONES.map(([, token]) => css.getPropertyValue(token).trim());
+    for (let y = 0; y < rows; y++) {
+      const up = y ? -cols : 0, down = y < rows - 1 ? cols : 0;
+      // The band dissolves into the page instead of ending in a hard line
+      const edge = top > size ? Math.min(1, (Math.min(y, rows - 1 - y) + 1) / 12) : 1;
+      const lines = TONES.map(() => "");
+      for (let x = 0; x < cols; x++) {
+        const i = y * cols + x;
+        const around = (lum[i + up] + lum[i + down] + lum[x ? i - 1 : i] + lum[x < cols - 1 ? i + 1 : i]) / 4;
+        const sharp = lum[i] + (lum[i] - around) * SHARPEN;
+        const light = Math.min(1, Math.max(0, (sharp - BLACK) / (WHITE - BLACK)));
+        const ch = RAMP[Math.round((invert ? 1 - light : light) * edge * (RAMP.length - 1))];
+        const tone = TONES.findIndex(([until]) => light <= until);
+        for (let t = 0; t < lines.length; t++) lines[t] += t === tone ? ch : " ";
+      }
+      // One pass per color: a full line of text is far cheaper to draw than loose characters
+      lines.forEach((line, t) => {
+        if (!line.trim()) return;
+        ctx.fillStyle = inks[t];
+        ctx.fillText(line, 0, top + y * size);
+      });
+    }
+  }
+
+  function loop(now) {
+    frame = requestAnimationFrame(loop);
+    if (!playing) {
+      if (now - last >= 1000 / FPS) { last = now; drawGate(now / 1000); }
+      return;
+    }
+    const time = Math.max(0, (now - began) / 1000);
+    if (now - last >= 1000 / FPS) { last = now; draw(time); }
+    if (time >= DURATION - GLITCH_LEAD) leave();
+  }
+
+  function remove() {
+    cancelAnimationFrame(frame);
+    intro.remove();
+    delete root.dataset.intro;
+  }
+
+  // iOS ignores volume set from a script; there the music simply stops at the end of the fade
+  function fadeSound() {
+    const from = performance.now();
+    const step = setInterval(() => {
+      const left = 1 - (performance.now() - from) / 400;
+      if (left > 0) { audio.volume = left; return; }
+      clearInterval(step);
+      audio.pause();
+    }, 40);
+  }
+
+  // At the natural end the file's own fade-out carries the music over the glitch; only a
+  // skip has to cut it short
+  function leave({ glitch = true, skipped = false } = {}) {
+    if (over) return;
+    over = true;
+    try { sessionStorage.setItem("introSeen", "1"); } catch (e) {}
+    if (skipped || !glitch) fadeSound();
+    clearTimeout(timer);
+    removeEventListener("keydown", onKey);
+    removeEventListener("resize", resize);
+    if (!glitch) { remove(); return; }
+    // Same lock and catch-up as goTo(): the back button may be pressed during the glitch
+    switching = true;
+    bigGlitch(() => { remove(); redecode(root.dataset.view); }).then(() => {
+      switching = false;
+      if (viewFromHash() !== root.dataset.view) goTo(viewFromHash(), { push: false });
+    });
+  }
+
+  // Browsers only allow sound after a click or a key. The gate asks for one, so the clip and
+  // the song always start together; play() has to stay inside that event.
+  async function enter() {
+    if (entered || over) return;
+    entered = true;
+    timer = setTimeout(() => leave({ glitch: false }), LOAD_LIMIT);
+    audio.play().catch(() => {});
+    try {
+      await sheet.decode();
+    } catch {
+      leave({ glitch: false });
+      return;
+    }
+    if (over) return;
+    clearTimeout(timer);
+    // The song may have been playing while the sheet finished loading
+    if (audio.currentTime > 0.15) audio.currentTime = 0;
+    began = performance.now();
+    playing = true;
+    intro.classList.add("playing");
+    resize();
+  }
+
+  // Modifiers are left alone so that shortcuts such as reload or copy do not start the clip,
+  // and so are the keys that reach and press the buttons
+  function onKey(e) {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.key === "Shift" || e.key === "Tab") return;
+    if (["Enter", " "].includes(e.key) && intro.contains(document.activeElement)) return;
+    e.preventDefault();
+    if (e.key === "Escape") leave({ skipped: true });
+    else enter();
+  }
+
+  addEventListener("keydown", onKey);
+  intro.addEventListener("click", enter);
+  intro.querySelector(".win-skip").addEventListener("click", (e) => {
+    e.stopPropagation();
+    leave({ skipped: true });
+  });
+  soundBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    audio.muted = !audio.muted;
+    soundBtn.textContent = audio.muted ? "♪ Sound on" : "♪ Sound off";
+  });
+  sheet.addEventListener("error", () => leave({ glitch: false }));
+  // A missing song leaves the intro silent instead of offering a button that does nothing
+  audio.addEventListener("error", () => soundBtn.remove());
+  // Both download while the gate waits, so the clip starts the moment it is pressed
+  audio.preload = "auto";
+  sheet.src = "assets/hackathon/win-frames.jpg";
+  resize();
+  addEventListener("resize", resize);
+  // Cell widths measured before the web font arrives would leave the columns misaligned
+  document.fonts.ready.then(() => { if (!over) resize(); });
+  frame = requestAnimationFrame(loop);
+  audio.src = "assets/hackathon/intro.m4a";
+})();
+
 // ---------- Mountain cover ----------
 // An ASCII Everest drawn from a seeded skyline; every point on the route opens one
 // entry of the journey, oldest at the base and the current role partway up, short of the summit.
