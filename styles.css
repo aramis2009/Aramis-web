@@ -421,7 +421,26 @@ html[data-intro="on"] .win-intro {
 .win-enter { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .win-enter:focus-visible { outline: 1px solid var(--fg); outline-offset: -12px; }
 .win-intro.playing .win-enter,
+.win-intro.playing .win-hint,
 .win-intro:not(.playing) .win-controls { display: none; }
+/* script.js sets --sign-end to where the infinity sign ends, so the label sits right under it */
+.win-hint {
+  position: absolute;
+  top: calc(var(--sign-end, 62%) + 44px);
+  left: 0;
+  right: 0;
+  text-align: center;
+  margin: 0;
+  max-width: none;
+  font-size: 13px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--fg);
+  pointer-events: none;
+  animation: fade .8s .3s ease both;
+}
+.win-play { display: inline-block; margin-right: 6px; color: var(--gold); animation: ping 1.6s ease-in-out infinite; }
+.win-note { display: block; margin-top: 8px; font-size: 11px; color: var(--muted); letter-spacing: .1em; }
 .win-controls { position: absolute; right: 24px; bottom: 24px; display: flex; gap: 8px; }
 .win-controls button {
   padding: 12px 16px;
