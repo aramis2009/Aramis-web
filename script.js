@@ -554,7 +554,8 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    size = width <= 640 ? 5 : 8;
+    // The sign is mostly curves, so it gets finer characters than the clip
+    size = width <= 640 ? (playing ? 5 : 4) : (playing ? 8 : 6);
     // Resizing a canvas resets its context, so the font is set again here
     ctx.font = `${size}px ${getComputedStyle(document.body).fontFamily}`;
     ctx.textBaseline = "top";
@@ -573,6 +574,9 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   }
 
   // ---- Gate: an infinity sign in the same characters as the clip ----
+  const TUBE = 0.13;
+  // Steps of the blend from purple to gold; one fillText per step and row, so few of them
+  const BLEND = 7;
   let dist = null, along = null, reach = 0;
 
   // Distance from every cell to the curve, and how far along it the nearest point is. Only a
@@ -590,11 +594,16 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
     along = new Float32Array(cols * rows);
     for (let i = 0; i < dist.length; i++) {
       const x = ((i % cols) + 0.5) * cellW, y = (Math.floor(i / cols) + 0.5) * size;
-      let best = Infinity, at = 0;
+      let best = Infinity, at = 0, over = Infinity, overAt = 0;
       for (let k = 0; k < N; k++) {
         const d = (px[k] - x) ** 2 + (py[k] - y) ** 2;
         if (d < best) { best = d; at = k; }
+        if (k > N / 8 && k < (N * 3) / 8 && d < over) { over = d; overAt = k; }
       }
+      // One strand passes over the other: around it, its distance wins even where the other is
+      // nearer, which leaves a thin dark gap and reads as a woven ribbon. Only the strand
+      // underneath gives way, or the ribbon would also be cut where the upper one ends
+      if (at > (N * 5) / 8 && at < (N * 7) / 8 && Math.sqrt(over) < reach * TUBE * 1.4) { best = over; at = overAt; }
       dist[i] = Math.sqrt(best);
       along[i] = at / N;
     }
@@ -603,7 +612,7 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   // The name sits small and dim behind the sign, one word seen through each loop. It is set in
   // the page's terminal face because letters built out of cells are unreadable at this size
   function drawName(tube) {
-    const px = Math.round(reach * 0.19), step = px * 0.5;
+    const px = Math.round(reach * 0.17), step = px * 0.5;
     const midX = (cols * cellW) / 2, midY = canvas.getBoundingClientRect().height / 2;
     ctx.save();
     ctx.font = `${px}px VT323, monospace`;
@@ -621,25 +630,37 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
     }
   }
 
-  // A single slow light along the curve: enough to look alive and pressable, and nothing else
+  // A purple ribbon with a single slow gold light along it: enough to look alive and pressable, and nothing else
   function drawGate(time) {
     if (!dist) return;
-    const tube = reach * 0.1;
+    const tube = reach * TUBE;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawName(tube);
+    const css = getComputedStyle(root);
+    const rgb = ["--purple", "--gold"].map((token) =>
+      [1, 3, 5].map((at) => parseInt(css.getPropertyValue(token).trim().slice(at, at + 2), 16)));
+    const inks = Array.from({ length: BLEND }, (_, n) =>
+      `rgb(${rgb[0].map((c, at) => Math.round(c + ((rgb[1][at] - c) * n) / (BLEND - 1))).join(" ")})`);
+    ctx.save();
     for (let y = 0; y < rows; y++) {
-      let line = "";
+      const lines = inks.map(() => "");
       for (let x = 0; x < cols; x++) {
         const i = y * cols + x, d = dist[i];
-        let v = 0;
+        let ch = " ", ink = 0;
         if (d < tube) {
-          const glow = (1 + Math.cos(2 * Math.PI * (along[i] - time * 0.2))) / 2;
-          v = Math.sqrt(1 - (d / tube) ** 2) * (0.6 + 0.4 * glow ** 2);
+          const glow = ((1 + Math.cos(2 * Math.PI * (along[i] - time * 0.2))) / 2) ** 2;
+          ch = RAMP[Math.round(Math.sqrt(1 - (d / tube) ** 2) * (0.6 + 0.4 * glow) * (RAMP.length - 1))];
+          ink = Math.round(glow * (BLEND - 1));
         }
-        line += RAMP[Math.round(v * (RAMP.length - 1))];
+        for (let n = 0; n < BLEND; n++) lines[n] += n === ink ? ch : " ";
       }
-      ctx.fillText(line, 0, y * size);
+      lines.forEach((line, n) => {
+        if (!line.trim()) return;
+        ctx.fillStyle = inks[n];
+        ctx.fillText(line, 0, y * size);
+      });
     }
+    ctx.restore();
   }
 
   function draw(time) {
