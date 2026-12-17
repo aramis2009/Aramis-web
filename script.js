@@ -511,7 +511,13 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   // The clip ships as one sheet of gray frames, not as a video: phones are free to show a
   // <video> in their own player or refuse to play it, and either one loses the ASCII
   const sheet = new Image();
-  const SHEET = { cols: 9, count: 108, w: 320, h: 180, fps: 20 };
+  // Phones get their own sheet, already cropped to a portrait around the team: they only ever
+  // show a narrow slice of the frame, so a shared sheet would spend most of its pixels on the
+  // part they crop away and leave the slice itself too coarse
+  const PHONE = matchMedia("(max-width: 640px)").matches;
+  const SHEET = PHONE
+    ? { cols: 12, count: 108, w: 288, h: 360, fps: 20, src: "assets/hackathon/win-frames-phone.jpg" }
+    : { cols: 9, count: 108, w: 320, h: 180, fps: 20, src: "assets/hackathon/win-frames.jpg" };
   const DURATION = SHEET.count / SHEET.fps;
   // Never attached to the page: removing the intro would pause it and cut off its fade-out
   const audio = new Audio();
@@ -525,10 +531,12 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   const FPS = 20;
   // The sheet's gray favors blue over red: the orange wood wall has almost no blue, so it
   // falls back and leaves the people and the check
-  const BLACK = 0.1, WHITE = 0.86;
+  // On phones the check paper is the brightest thing in frame and clipped to pure white, which
+  // hid its printing; a higher white point keeps the paper just short of the top of the ramp
+  const BLACK = 0.1, WHITE = PHONE ? 1.02 : 0.86;
   // Strokes thinner than a character average out to the paper around them. Pushing each cell
   // away from its neighbours brings them back, so the amount on the check can be read.
-  const SHARPEN = 2.4;
+  const SHARPEN = PHONE ? 3.2 : 2.4;
   // Phones would crop a full-height frame down to a sliver, so there the clip is a centered
   // band no narrower than this ratio, which is what the prize check needs to fit
   const MIN_RATIO = 0.8;
@@ -550,12 +558,13 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   function resize() {
     const { width, height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    // Phones are 3x and the characters are small: capped at 2x they look soft
+    const dpr = Math.min(devicePixelRatio || 1, PHONE ? 3 : 2);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // The sign is mostly curves, so it gets finer characters than the clip
-    size = width <= 640 ? (playing ? 5 : 4) : (playing ? 8 : 6);
+    size = width <= 640 ? 4 : (playing ? 8 : 6);
     // Resizing a canvas resets its context, so the font is set again here
     ctx.font = `${size}px ${getComputedStyle(document.body).fontFamily}`;
     ctx.textBaseline = "top";
@@ -802,7 +811,8 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   audio.addEventListener("error", () => soundBtn.remove());
   // Both download while the gate waits, so the clip starts the moment it is pressed
   audio.preload = "auto";
-  sheet.src = "assets/hackathon/win-frames.jpg";
+  sampleCtx.imageSmoothingQuality = "high";
+  sheet.src = SHEET.src;
   resize();
   addEventListener("resize", resize);
   // Cell widths measured before the web font arrives would leave the columns misaligned
