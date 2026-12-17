@@ -516,14 +516,12 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   // part they crop away and leave the slice itself too coarse
   const PHONE = matchMedia("(max-width: 640px)").matches;
   const SHEET = PHONE
-    ? { cols: 12, count: 108, w: 288, h: 360, fps: 20, src: "assets/hackathon/win-frames-phone.jpg" }
-    : { cols: 9, count: 108, w: 320, h: 180, fps: 20, src: "assets/hackathon/win-frames.jpg" };
+    ? { cols: 12, count: 108, w: 288, h: 360, fps: 20, src: "assets/hackathon/win-frames-phone.jpg?v=3" }
+    : { cols: 9, count: 108, w: 320, h: 180, fps: 20, src: "assets/hackathon/win-frames.jpg?v=3" };
   const DURATION = SHEET.count / SHEET.fps;
   // Never attached to the page: removing the intro would pause it and cut off its fade-out
   const audio = new Audio();
   const soundBtn = intro.querySelector(".win-sound");
-  // Mouse users click; the label says so
-  if (matchMedia("(hover: hover)").matches) intro.querySelector(".win-verb").textContent = "Click";
   const canvas = intro.querySelector("canvas");
   const ctx = canvas.getContext("2d");
   // One pixel per character: the browser's downscale does the averaging
@@ -576,7 +574,7 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
     // Phones keep the clip high, right under the buttons, with room for the caption below it
     const band = !playing ? height
       : phone ? Math.min(height - PHONE_TOP - PHONE_CAPTION, width / MIN_RATIO)
-      : Math.min(height, width / MIN_RATIO);
+      : Math.min(height, width * SHEET.h / SHEET.w);
     top = !playing ? 0 : phone ? PHONE_TOP : (height - band) / 2;
     intro.style.setProperty("--band-end", `${top + band}px`);
     cols = sample.width = Math.ceil(width / cellW);
@@ -594,7 +592,6 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   // resize changes them, so each frame just shades
   function shapeInfinity(width, height) {
     reach = Math.min(width * 0.36, height * 0.5, 190);
-    intro.style.setProperty("--sign-end", `${height / 2 + reach * 0.35}px`);
     const N = 160;
     const px = new Float32Array(N), py = new Float32Array(N);
     for (let k = 0; k < N; k++) {
@@ -645,7 +642,8 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   // A purple ribbon with a single slow gold light along it: enough to look alive and pressable, and nothing else
   function drawGate(time) {
     if (!dist) return;
-    const tube = reach * TUBE;
+    // The ribbon slowly swells and relaxes, as if breathing: a quiet sign that it can be pressed
+    const tube = reach * TUBE * (1 + 0.08 * Math.sin(time * 1.8));
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawName(tube);
     const css = getComputedStyle(root);

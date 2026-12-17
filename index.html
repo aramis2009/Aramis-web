@@ -40,8 +40,6 @@
     <canvas aria-hidden="true"></canvas>
     <!-- The infinity sign itself is drawn on the canvas, with the same characters as the clip -->
     <button type="button" class="win-enter" aria-label="Play the intro"></button>
-    <!-- Says what the sign is for, so the gate is not mistaken for a loading screen -->
-    <p class="win-hint"><span class="win-play">▶</span> <span class="win-verb">Tap</span> to play the intro<span class="win-note">with sound</span></p>
     <p class="win-caption">
       <span class="win-title">Infrastructure &amp; Dev Tools track winner</span>
       <span>Hack Infra Futuro · Chile's largest hackathon</span>
@@ -320,6 +318,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <!-- Without the script nothing would ever close the intro -->
-  <script src="script.js" onerror="delete document.documentElement.dataset.intro"></script>
+  <script src="script.js?v=3" onerror="delete document.documentElement.dataset.intro"></script>
 </body>
 </html>
