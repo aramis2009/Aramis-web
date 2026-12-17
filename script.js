@@ -522,6 +522,8 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   // Never attached to the page: removing the intro would pause it and cut off its fade-out
   const audio = new Audio();
   const soundBtn = intro.querySelector(".win-sound");
+  // Mouse users click; the label says so
+  if (matchMedia("(hover: hover)").matches) intro.querySelector(".win-verb").textContent = "Click";
   const canvas = intro.querySelector("canvas");
   const ctx = canvas.getContext("2d");
   // One pixel per character: the browser's downscale does the averaging
@@ -564,7 +566,7 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // The sign is mostly curves, so it gets finer characters than the clip
-    size = width <= 640 ? 4 : (playing ? 8 : 6);
+    size = width <= 640 ? 4 : 6;
     // Resizing a canvas resets its context, so the font is set again here
     ctx.font = `${size}px ${getComputedStyle(document.body).fontFamily}`;
     ctx.textBaseline = "top";
@@ -592,6 +594,7 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   // resize changes them, so each frame just shades
   function shapeInfinity(width, height) {
     reach = Math.min(width * 0.36, height * 0.5, 190);
+    intro.style.setProperty("--sign-end", `${height / 2 + reach * 0.35}px`);
     const N = 160;
     const px = new Float32Array(N), py = new Float32Array(N);
     for (let k = 0; k < N; k++) {
@@ -811,7 +814,8 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   audio.addEventListener("error", () => soundBtn.remove());
   // Both download while the gate waits, so the clip starts the moment it is pressed
   audio.preload = "auto";
-  sampleCtx.imageSmoothingQuality = "high";
+  // Phones squeeze the sheet hard and need the clean average; on desktop it only softens
+  if (PHONE) sampleCtx.imageSmoothingQuality = "high";
   sheet.src = SHEET.src;
   resize();
   addEventListener("resize", resize);
