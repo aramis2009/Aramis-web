@@ -162,7 +162,7 @@ document.addEventListener("click", async (e) => {
 
 // Glitch automático: cada elemento [data-glitch] salta a su texto
 // alternativo (data-alt) con separación de colores y vuelve al real.
-// Same palette as the mountain: route red, purples and golds
+// Same palette as the rest of the page: orange, purples and golds
 const GLITCH_COLORS = ["#ff9a3c", "#a855f7", "#c084fc", "#f5c542", "#ffd45c"];
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -384,7 +384,7 @@ if (!reduce) {
   atBottom();
 }
 
-// ---------- Views (start / mountain), with a big glitch between them ----------
+// ---------- Views (start / journey), with a big glitch between them ----------
 // The name stays on top and everything below changes. The current view lives in
 // root.dataset.view and is mirrored in the URL (#map), so the back button and shared
 // links work.
@@ -548,7 +548,7 @@ function goTo(name, { push = true } = {}) {
 }
 
 root.dataset.view = viewFromHash();
-document.querySelectorAll("a[data-nav]:not(.mini-mtn)").forEach(addLinkGlitch);
+document.querySelectorAll("a[data-nav]").forEach(addLinkGlitch);
 document.addEventListener("click", (e) => {
   const a = e.target.closest("a[data-nav]");
   if (!a) return;
@@ -556,6 +556,18 @@ document.addEventListener("click", (e) => {
   goTo(a.dataset.nav);
 });
 addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
+
+// The hackathon clip as a sheet of gray frames. The intro plays it once and the journey page
+// loops it behind the entries, so both read the same files
+const CLIP = (() => {
+  const PHONE = matchMedia("(max-width: 640px)").matches;
+  return {
+    PHONE,
+    SHEET: PHONE
+      ? { cols: 12, count: 108, w: 288, h: 360, fps: 20, src: "assets/hackathon/win-frames-phone.jpg" }
+      : { cols: 9, count: 108, w: 480, h: 270, fps: 20, src: "assets/hackathon/win-frames-desktop.jpg" },
+  };
+})();
 
 // ---------- Hackathon intro ----------
 // A five-second clip redrawn as ASCII over the landing, which then takes over through the
@@ -570,10 +582,7 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   // Phones get their own sheet, already cropped to a portrait around the team: they only ever
   // show a narrow slice of the frame, so a shared sheet would spend most of its pixels on the
   // part they crop away and leave the slice itself too coarse
-  const PHONE = matchMedia("(max-width: 640px)").matches;
-  const SHEET = PHONE
-    ? { cols: 12, count: 108, w: 288, h: 360, fps: 20, src: "assets/hackathon/win-frames-phone.jpg?v=3" }
-    : { cols: 9, count: 108, w: 480, h: 270, fps: 20, src: "assets/hackathon/win-frames-desktop.jpg" };
+  const { PHONE, SHEET } = CLIP;
   const DURATION = SHEET.count / SHEET.fps;
   // Never attached to the page: removing the intro would pause it and cut off its fade-out
   const audio = new Audio();
@@ -1261,38 +1270,6 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
 })();
 
 
-
-// The corner character: a tiny pixel-art panther, drawn from a text map so it is easy to tweak.
-// P body, h highlight along the back and ears, Y eyes, N nose, p paws, g ground. A black cat
-// would vanish on the black page, hence the violet body and lighter back.
-(() => {
-  const svg = document.querySelector(".mini-sprite");
-  if (!svg) return;
-  const COLORS = { P: "#3a2c5e", h: "#7a5bd0", Y: "#f5c542", N: "#e0457b", p: "#5b3bb0", g: "#3d3358" };
-  const W = 22;
-  const BODY = [
-    ".............h..h.....",
-    "............hPhhPh....",
-    "..hhhhhhhhhhPPPPPPh...",
-    ".PPPPPPPPPPPPPYPPYPP..",
-    "PPPPPPPPPPPPPPPPPPNN..",
-    "P.PPPPPPPPPPPPPPPPP...",
-    "P.PPPPPPPPPPPPPPP.....",
-    "P..PP.PP......PP.PP...",
-    "P..PP.PP......PP.PP...",
-    "P..PP.PP......PP.PP...",
-    ".Pppp.ppp....ppp.ppp..",
-  ].map((r) => r.padEnd(W, "."));
-  const GROUND = ["g".repeat(W)];
-  const draw = (rows, y0, g) => rows.forEach((row, y) => [...row].forEach((ch, x) => {
-    if (COLORS[ch]) g.insertAdjacentHTML("beforeend", `<rect x="${x}" y="${y0 + y}" width="1" height="1" fill="${COLORS[ch]}"/>`);
-  }));
-  const body = document.createElementNS("http://www.w3.org/2000/svg", "g");
-  body.setAttribute("class", "mm-body");
-  svg.append(body);
-  draw(BODY, 0, body);
-  draw(GROUND, BODY.length, svg);
-})();
 
 // Music line: shows what plays on Spotify now, or the last track. A failed request keeps
 // the line hidden, so the page looks the same wherever the function does not run.

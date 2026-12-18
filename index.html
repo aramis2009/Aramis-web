@@ -21,8 +21,8 @@
       const t = localStorage.getItem("theme");
       if (t) document.documentElement.dataset.theme = t;
     } catch (e) {}
-    // The landing page is just the name and the mini mountain; #map opens the big mountain
-    document.documentElement.dataset.view = ["#map", "#journey"].includes(location.hash) ? "mountain" : "start";
+    // The landing page is the bare start view; #journey (or the old #map) opens the journey
+    document.documentElement.dataset.view = ["#map", "#journey"].includes(location.hash) ? "journey" : "start";
     // The hackathon intro plays once per visit and only on the landing. It is decided before the
     // first paint so the landing does not flash under it.
     try {
@@ -41,14 +41,17 @@
     <!-- The infinity sign itself is drawn on the canvas, with the same characters as the clip -->
     <button type="button" class="win-enter" aria-label="Play the intro"></button>
     <p class="win-caption">
-      <span class="win-title">Infrastructure &amp; Dev Tools track winner</span>
-      <span>Hack Infra Futuro · Chile's largest hackathon</span>
+      <span class="win-title" data-es="Ganador del track Infrastructure &amp; Dev Tools">Infrastructure &amp; Dev Tools track winner</span>
+      <span data-es="Hack Infra Futuro · la hackathon más grande de Chile">Hack Infra Futuro · Chile's largest hackathon</span>
     </p>
     <div class="win-controls">
-      <button type="button" class="win-sound">♪ Sound off</button>
-      <button type="button" class="win-skip">Skip</button>
+      <button type="button" class="win-sound" data-es="♪ Silenciar">♪ Sound off</button>
+      <button type="button" class="win-skip" data-es="Saltar">Skip</button>
     </div>
   </div>
+
+  <!-- Journey backdrop: the clip looping in ASCII, drawn by script.js. Outside .page so the big glitch leaves it alone. -->
+  <canvas class="journey-bg" id="journeyBg" aria-hidden="true"></canvas>
 
   <main class="page">
     <header class="top">
@@ -63,11 +66,9 @@
             data-alt="GOAT" data-text="Aramis Berton">Aramis Berton</span><span class="cursor">_</span></h1>
 
           <p class="meta">
-            <span>17 y/o</span>
-            <span class="dot" aria-hidden="true">·</span>
-            <span>Concepción, Chile</span>
+            <span data-es="17 años">17 y/o</span>
             <span class="dot meta-role" aria-hidden="true">·</span>
-            <span class="meta-role">Full-stack &amp; AI Engineer at Dropout Capital</span>
+            <span class="meta-role" data-es="Ingeniero Full-stack &amp; AI en Dropout Capital">Full-stack &amp; AI Engineer at Dropout Capital</span>
           </p>
 
         </div>
@@ -93,24 +94,25 @@
       </div>
     </header>
 
-    <!-- Landing: only the name line above and a small mountain that leads to the full route -->
+    <!-- Landing: a short intro, the projects, the links; the second line leads to the journey -->
     <div class="view" data-view="start">
       <div class="intro">
       <section class="block">
-        <p>
+        <p data-es="Ingeniero Full-stack &amp; AI en &lt;a href=&quot;https://www.dropout.cl&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;Dropout Capital&lt;/a&gt;">
           Full-stack &amp; AI Engineer at
           <a href="https://www.dropout.cl" target="_blank" rel="noopener">Dropout Capital</a>
         </p>
+        <p data-es="&lt;a href=&quot;#journey&quot; data-nav=&quot;journey&quot;&gt;Ver mi trayectoria →&lt;/a&gt;"><a href="#journey" data-nav="journey">See my journey →</a></p>
       </section>
 
       <!-- Projects: edit this list by hand. Name, one line and main language come from each repo on GitHub -->
       <section class="block repos" aria-labelledby="reposTitle">
-        <h2 class="repos-title" id="reposTitle">Projects</h2>
+        <h2 class="repos-title" id="reposTitle" data-es="Proyectos">Projects</h2>
         <ul class="repo-list">
           <li><a class="repo" href="https://alzas-combustible-chile.vercel.app" target="_blank" rel="noopener">
             <span class="repo-name">Alzas-Combustible-Chile</span>
             <span class="repo-lang">TypeScript</span>
-            <span class="repo-desc">A clear dashboard for fuel prices, trends and context in Chile.</span>
+            <span class="repo-desc" data-es="Un dashboard claro de precios del combustible, tendencias y contexto en Chile.">A clear dashboard for fuel prices, trends and context in Chile.</span>
           </a></li>
         </ul>
       </section>
@@ -139,97 +141,104 @@
       </a>
 
       </div>
-
-      <!-- A tiny pixel panther in the bottom-right corner opens the big mountain with the whole route -->
-      <a class="mini-mtn" href="#map" data-nav="mountain">
-        <svg class="mini-sprite" aria-hidden="true" width="88" height="48" viewBox="0 0 22 12" shape-rendering="crispEdges"></svg>
-        <span class="mini-label">Journey</span>
-      </a>
     </div>
 
-    <div class="view" data-view="mountain">
-      <a class="back" data-nav="start" href="./">← Home</a>
-      <h2 class="sr-only">Map</h2>
-      <!-- Drawn by script.js; every point opens one entry of the journey -->
-      <figure class="mtn" id="mtn">
-        <div class="mtn-stage">
-          <pre class="mtn-art" aria-hidden="true"></pre>
-          <ol class="mtn-pts" aria-label="Expedition points"></ol>
-        </div>
-      </figure>
-
-
+    <div class="view" data-view="journey">
+      <a class="back" data-nav="start" href="./" data-es="← Inicio">← Home</a>
+      <h2 class="journey-title"><span data-es="Trayectoria">Journey</span> <span class="journey-meta" id="journeyMeta"></span></h2>
+      <!-- Built by script.js from the entries below, newest first -->
+      <ol class="timeline" id="timeline" aria-label="Journey"></ol>
     </div>
 
-    <!-- Never shown on its own: script.js moves each entry into the panel of its point on the
-         mountain. To add a milestone, add an <li data-point="id"> here and a point with the
-         same id in POINTS. The "block" class opts the text into the scramble effect. -->
+    <!-- Never shown on its own: script.js builds the timeline from these entries and moves each
+         one under its row when it is opened. To add a milestone, add an <li data-point="id"
+         data-year="..."> here, newest first. The "block" class opts the text into the scramble effect. -->
     <div class="block" id="journeyData" hidden>
         <ul>
-          <li data-point="dropout">
+          <li data-point="dropout" data-year="Now">
             <h4>Dropout Capital</h4>
-            <p>
+            <p data-es="Ingeniero Full-stack &amp; AI en Dropout. Claudemaxxing.">
               Full-stack &amp; AI Engineer at Dropout. Claudemaxxing.
             </p>
-            <a class="entry-link" href="https://www.dropout.cl" target="_blank" rel="noopener">Visit site →</a>
+            <a class="entry-link" href="https://www.dropout.cl" target="_blank" rel="noopener" data-es="Ver sitio →">Visit site →</a>
           </li>
 
-          <li data-point="j1">
+          <li data-point="dadi" data-year="Now">
+            <h4>DADI</h4>
+            <p data-es="Co-founder de DADI: convierte cualquier web sin API, pública o detrás de un login, en una API y un conector MCP, sin tocar el código del sitio.">
+              Co-founder of DADI: it turns any website without an API, public or behind a login, into
+              an API and an MCP connector, without touching the site's code.
+            </p>
+            <a class="entry-link" href="https://dadi.build" target="_blank" rel="noopener" data-es="Ver sitio →">Visit site →</a>
+          </li>
+
+          <li data-point="hackinfra" data-year="2026">
+            <span class="when" data-es="Diciembre 2026">December 2026</span>
+            <h4 data-es="Ganador de Hack Infra Futuro">Hack Infra Futuro winner</h4>
+            <p data-es="Gané el track Infrastructure &amp; Dev Tools en Hack Infra Futuro 2026, la hackathon más grande de Chile con 541 participantes, construyendo DADI con Daniel Toribio, Ignacio Montenegro y David Aguilar.">
+              Won the Infrastructure &amp; Dev Tools track at Hack Infra Futuro 2026, Chile's largest
+              hackathon with 541 participants, building DADI with Daniel Toribio, Ignacio Montenegro
+              and David Aguilar.
+            </p>
+            <a class="entry-link" href="https://hackinfrafuturo.cl/recap" target="_blank" rel="noopener" data-es="Ver el recap →">See the recap →</a>
+          </li>
+
+          <li data-point="j1" data-year="2026">
             <h4>Reffactor</h4>
-            <p>
+            <p data-es="A los 16 fui el Full Stack Engineer a cargo de un motor de pago de comisiones de seguros de salud que procesa entre 40 y 50 millones de pesos a la semana: corrección de bugs, nuevas funcionalidades y comunicación directa con el cliente.">
               At 16, I was the Full Stack Engineer in charge of a health insurance commission payment
               engine processing CLP 40–50M weekly, handling bug fixes, new features, and direct
               client communication.
             </p>
-            <a class="entry-link" href="https://reffactor.com" target="_blank" rel="noopener">Visit site →</a>
+            <a class="entry-link" href="https://reffactor.com" target="_blank" rel="noopener" data-es="Ver sitio →">Visit site →</a>
           </li>
 
-          <li data-point="j3">
-            <span class="when">10th grade</span>
-            <h4>Left school</h4>
-            <p>
+          <li data-point="j3" data-year="2026">
+            <span class="when" data-es="2° medio">10th grade</span>
+            <h4 data-es="Dejé el colegio">Left school</h4>
+            <p data-es="Dejé el colegio para enfocarme en mi trabajo y mis proyectos, y ahora termino la enseñanza media con exámenes libres.">
               Left school to focus on my work and projects, and now finishing high school
               through independent exams.
             </p>
           </li>
-          <li data-point="alfi">
-            <span class="when">Mid 2026</span>
-            <h4>alfi.ai</h4>
-            <p>
+          <li data-point="alfi" data-year="2026">
+            <span class="when" data-es="Mediados de 2026">Mid 2026</span>
+            <h4 data-es="alfi.ai">alfi.ai</h4>
+            <p data-es="Proyecto propio: un agente que vive dentro de tu chat y te ayuda a mantener el contexto de la conversación, pensado para el trabajo en grupo.">
               Own project: an agent that lives inside your chat and helps you keep the context
               of the conversation, built for group work.
             </p>
-            <a class="entry-link" href="https://alfi-page.vercel.app" target="_blank" rel="noopener">Visit site →</a>
+            <a class="entry-link" href="https://alfi-page.vercel.app" target="_blank" rel="noopener" data-es="Ver sitio →">Visit site →</a>
           </li>
-          <li data-point="crm">
-            <span class="when">Early 2026</span>
-            <h4>Optical clinic CRM</h4>
-            <p>
+          <li data-point="crm" data-year="2026">
+            <span class="when" data-es="Inicios de 2026">Early 2026</span>
+            <h4 data-es="CRM para una óptica">Optical clinic CRM</h4>
+            <p data-es="Un proyecto freelance a los 16: hice un CRM para una óptica en Temuco. Le ayudó al cliente a ordenar sus ventas, clientes y más; antes todo estaba en papel.">
               A freelance project at 16: I built a CRM for an optical clinic in Temuco, Chile. It helped the
               client keep their sales, customers and more organized; before, everything was on paper.
             </p>
           </li>
 
-          <li data-point="imp">
+          <li data-point="imp" data-year="2025">
             <!-- Falta la URL de Impresos Berton -->
             <h4>Impresos Berton</h4>
-            <p>Redesigned the whole website of my family's company.</p>
-            <span class="entry-soon">Available soon</span>
+            <p data-es="Rediseñé toda la web de la empresa de mi familia.">Redesigned the whole website of my family's company.</p>
+            <span class="entry-soon" data-es="Disponible pronto">Available soon</span>
           </li>
 
-          <li data-point="water">
+          <li data-point="water" data-year="2024">
             <h4>waterMarket</h4>
-            <p>
+            <p data-es="Mi primer proyecto, a los 14–15: un marketplace de recargas de bidones de agua. Automatizaba la venta para que los clientes no tuvieran que hacerlo a mano: 3 clics y compras.">
               My first project, at 14–15: a marketplace for water jug refills. It automated selling the
               refills so customers didn't have to spend their time doing it by hand: just 3 clicks and
               you buy.
             </p>
           </li>
 
-          <li data-point="games">
-            <span class="when">December 2023</span>
-            <h4>First games</h4>
-            <p>
+          <li data-point="games" data-year="2023">
+            <span class="when" data-es="Diciembre 2023">December 2023</span>
+            <h4 data-es="Primeros juegos">First games</h4>
+            <p data-es="Empecé a programar a los 13 viendo videos, e hice tres juegos en el camino.">
               I started programming at 13 by watching videos, and built three games along the way.
             </p>
             <div class="clips">
@@ -239,7 +248,7 @@
                     width="56" height="56" loading="lazy">
                   <span class="clip-text">
                     <span class="clip-name">Shooter</span>
-                    <span class="clip-action">Watch video</span>
+                    <span class="clip-action" data-es="Ver video">Watch video</span>
                   </span>
                 </summary>
                 <video src="assets/games/shooter.mp4" poster="assets/games/shooter-poster.jpg"
@@ -251,7 +260,7 @@
                     width="56" height="56" loading="lazy">
                   <span class="clip-text">
                     <span class="clip-name">Pong</span>
-                    <span class="clip-action">Watch video</span>
+                    <span class="clip-action" data-es="Ver video">Watch video</span>
                   </span>
                 </summary>
                 <video src="assets/games/pong.mp4" poster="assets/games/pong-poster.jpg"
@@ -263,7 +272,7 @@
                     width="56" height="56" loading="lazy">
                   <span class="clip-text">
                     <span class="clip-name">Snake</span>
-                    <span class="clip-action">Watch video</span>
+                    <span class="clip-action" data-es="Ver video">Watch video</span>
                   </span>
                 </summary>
                 <video src="assets/games/snake.mp4" poster="assets/games/snake-poster.jpg"
@@ -272,9 +281,9 @@
             </div>
           </li>
 
-          <li data-point="fortnite">
-            <h4>Fortnite player</h4>
-            <p>More than 20,000 hours played in Fortnite.</p>
+          <li data-point="fortnite" data-year="2018">
+            <h4 data-es="Jugador de Fortnite">Fortnite player</h4>
+            <p data-es="Más de 20.000 horas jugadas en Fortnite.">More than 20,000 hours played in Fortnite.</p>
             <div class="clips">
               <details class="clip clip--wide" name="clips">
                 <summary>
@@ -282,7 +291,7 @@
                     width="56" height="56" loading="lazy">
                   <span class="clip-text">
                     <span class="clip-name">1 vs 3</span>
-                    <span class="clip-action">Watch video</span>
+                    <span class="clip-action" data-es="Ver video">Watch video</span>
                   </span>
                 </summary>
                 <video src="assets/fortnite/1vs3.mp4" poster="assets/fortnite/1vs3-poster.jpg"
@@ -294,7 +303,7 @@
                     width="56" height="56" loading="lazy">
                   <span class="clip-text">
                     <span class="clip-name">Clutch</span>
-                    <span class="clip-action">Watch video</span>
+                    <span class="clip-action" data-es="Ver video">Watch video</span>
                   </span>
                 </summary>
                 <video src="assets/fortnite/clutch.mp4" poster="assets/fortnite/clutch-poster.jpg"
@@ -306,20 +315,9 @@
     </div>
   </main>
 
-  <!-- Lives outside .page so the big glitch (which transforms .page) does not break its fixed position -->
-  <aside class="mtn-panel" id="mtnPanel" hidden role="dialog" aria-modal="true" aria-label="Project">
-    <div class="mtn-card">
-      <div class="mtn-bar">
-        <span class="mtn-path" id="mtnPath"></span>
-        <button type="button" class="mtn-close" id="mtnClose" aria-label="Close">esc</button>
-      </div>
-      <div class="mtn-body" id="mtnBody"></div>
-    </div>
-  </aside>
-
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <!-- Without the script nothing would ever close the intro -->
-  <script src="script.js?v=4" onerror="delete document.documentElement.dataset.intro"></script>
+  <script src="script.js?v=5" onerror="delete document.documentElement.dataset.intro"></script>
 </body>
 </html>
