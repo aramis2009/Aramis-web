@@ -385,10 +385,23 @@ function createGlitchRig() {
     wrap.append(layer);
     return { layer, copy };
   });
-  const noise = document.createElement("div");
+  // The noise is drawn in the same characters as the clip: bands of the brightness ramp in the
+  // glitch's purple and gold, denser and wider as the glitch peaks
+  const noise = document.createElement("canvas");
   noise.className = "bg-noise";
   wrap.append(noise);
   document.body.append(wrap);
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  noise.width = innerWidth * dpr;
+  noise.height = innerHeight * dpr;
+  const pen = noise.getContext("2d");
+  pen.scale(dpr, dpr);
+  const SIZE = innerWidth <= 640 ? 9 : 12;
+  pen.font = `${SIZE}px ${getComputedStyle(document.body).fontFamily}`;
+  pen.textBaseline = "top";
+  const CELL = pen.measureText("@").width;
+  const RAMP = " .:-=+*#%@";
+  const ROLL = 90;
 
   return {
     resetScroll() {
@@ -397,27 +410,36 @@ function createGlitchRig() {
     flash(on) {
       wrap.style.background = on ? "rgba(168, 85, 247, .4)" : "";
     },
-    step(strength) {
+    // Called every frame. Offsets follow the strength smoothly; the cut bands and the ASCII
+    // noise are re-rolled only every ROLL ms, so the tear reads as motion instead of flicker
+    step(strength, t) {
+      const roll = t - (this.rolled ?? -Infinity) >= ROLL;
+      if (roll) this.rolled = t;
       layers.forEach(({ layer }, i) => {
         const dir = i ? 1 : -1;
-        layer.style.transform = `translateX(${(dir * (6 + strength * 90) * rnd(0.35, 1)).toFixed(1)}px)`;
-        layer.style.clipPath = bands(strength);
+        const wobble = 0.65 + 0.35 * Math.sin(t / 70 + i * 2);
+        layer.style.transform = `translateX(${(dir * (4 + strength * 60) * wobble).toFixed(1)}px)`;
+        if (roll) layer.style.clipPath = bands(strength);
       });
-      // La página real también se desgarra y tiembla
-      page.style.transform =
-        `translate(${(rnd(-1, 1) * strength * 16).toFixed(1)}px, ${(rnd(-1, 1) * strength * 4).toFixed(1)}px) ` +
-        `skewX(${(rnd(-1, 1) * strength * 7).toFixed(1)}deg)`;
-      page.style.clipPath = strength > 0.55 && Math.random() < 0.75 ? bands(strength) : "";
+      page.style.transform = `translateX(${(Math.sin(t / 45) * strength * 6).toFixed(1)}px)`;
+      if (roll) page.style.clipPath = strength > 0.6 && Math.random() < 0.6 ? bands(strength) : "";
       wrap.style.setProperty("--scan", (strength * 0.9).toFixed(2));
-      noise.replaceChildren(
-        ...Array.from({ length: Math.floor(strength * 9) }, () => {
-          const b = document.createElement("i");
-          b.style.cssText =
-            `left:${rnd(0, 90)}%;top:${rnd(0, 98)}%;width:${rnd(6, 45)}%;height:${rnd(0.4, 5)}%;` +
-            `background:${pick(["#a855f7", "#f5c542", "#ededed"])};opacity:${rnd(0.35, 0.9)}`;
-          return b;
-        })
-      );
+      noise.style.opacity = Math.min(1, strength * 1.4).toFixed(2);
+      if (!roll) return;
+      pen.clearRect(0, 0, innerWidth, innerHeight);
+      const cols = Math.ceil(innerWidth / CELL);
+      for (let n = Math.floor(2 + strength * 14); n > 0; n--) {
+        const y = Math.floor(rnd(0, innerHeight / SIZE)) * SIZE;
+        const from = Math.floor(rnd(0, cols * 0.7)), len = Math.floor(rnd(8, 12 + strength * cols));
+        const lines = Math.ceil(rnd(1, 1 + strength * 4));
+        pen.fillStyle = pick(["#a855f7", "#f5c542", "#a855f7", "#ededed"]);
+        for (let l = 0; l < lines; l++) {
+          let row = "";
+          // Denser characters as the glitch peaks, sparser at its edges
+          for (let c = 0; c < len; c++) row += RAMP[Math.min(9, Math.floor(rnd(0, 1) * 10 * (0.35 + strength)))];
+          pen.fillText(row, from * CELL, y + l * SIZE);
+        }
+      }
     },
     destroy() {
       wrap.remove();
@@ -432,31 +454,33 @@ function bigGlitch(onMid) {
   return new Promise((resolve) => {
     if (document.hidden) { onMid(); resolve(); return; }
     const rig = createGlitchRig();
-    const TOTAL = 1100, MID = 480, STEP = 55;
+    // Driven by animation frames with an eased curve, so it rises and settles smoothly
+    const TOTAL = 900, MID = 380;
+    const ease = (k) => k * k * (3 - 2 * k);
     const start = performance.now();
     let swapped = false;
-    const tick = () => {
-      const t = performance.now() - start;
+    const tick = (now) => {
+      const t = now - start;
       if (!swapped && t >= MID) {
         swapped = true;
         rig.resetScroll();
         onMid();
         rig.flash(true);
-        setTimeout(() => rig.flash(false), 60);
+        setTimeout(() => rig.flash(false), 50);
       }
       if (t >= TOTAL) { rig.destroy(); resolve(); return; }
       const k = t < MID ? t / MID : 1 - (t - MID) / (TOTAL - MID);
-      rig.step(Math.pow(Math.max(0, Math.min(1, k)), 0.85));
-      setTimeout(tick, STEP);
+      rig.step(ease(Math.max(0, Math.min(1, k))), t);
+      requestAnimationFrame(tick);
     };
-    tick();
+    requestAnimationFrame(tick);
   });
 }
 
-const HASH_OF = { start: "", mountain: "#map", home: "#about" };
-// The landing page is the bare start view; #map opens the mountain. Old #journey links
-// (the former list page) open the mountain too, and old #about links land on the start view
-const viewFromHash = () => (["#map", "#journey"].includes(location.hash) ? "mountain" : "start");
+const HASH_OF = { start: "", journey: "#journey", home: "#about" };
+// The landing page is the bare start view; #journey opens the journey. The old #map links (the
+// old mountain) open it too, and old #about links land on the start view
+const viewFromHash = () => (["#map", "#journey"].includes(location.hash) ? "journey" : "start");
 let switching = false;
 
 function setView(name) {
@@ -905,478 +929,177 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   audio.src = "assets/hackathon/intro.m4a";
 })();
 
-// ---------- Mountain cover ----------
-// An ASCII Everest drawn from a seeded skyline; every point on the route opens one
-// entry of the journey, oldest at the base and the current role partway up, short of the summit.
-(function mountain() {
-  const fig = document.getElementById("mtn");
-  const panel = document.getElementById("mtnPanel");
-  if (!fig || !panel) return;
-  const art = fig.querySelector(".mtn-art");
-  const list = fig.querySelector(".mtn-pts");
-  const body = document.getElementById("mtnBody");
-  const pathEl = document.getElementById("mtnPath");
-  const closeBtn = document.getElementById("mtnClose");
-  // Two framings of the same terrain: the whole range on wide screens, and a taller
-  // close-up of the main peak on phones so the characters stay readable.
-  const VIEWS = {
-    // Full-bleed: 200 columns keep the glyph size of the old 140 over a 2000px-wide cover
-    // ROWS and DROP both add to the row offset: together they leave a few rows of sky above the summit, which was cut flat at row 0 before
-    wide: { COLS: 200, ROWS: 67, X0: -1.5, W: 6, RISE: 68, DROP: 11.4, K: 1.38, SNOW: 0.46, HORIZON: 0.66 },
-  };
-  // Phones use the same terrain as desktop; CSS crops it around the route and the summit
-  // (see .mtn-stage), so the mountain keeps its shape instead of becoming a close-up
-  VIEWS.narrow = VIEWS.wide;
-  let COLS, ROWS, renderArt = () => {}, buttons = [];
+// ---------- Journey ----------
+// A timeline of the entries kept in #journeyData, over the hackathon clip looping in ASCII.
+// The clip is a stand-in until there is a photo to put there: only draw() would change.
+(function journey() {
+  const list = document.getElementById("timeline");
+  if (!list) return;
+  const entries = [...document.querySelectorAll("#journeyData li[data-point]")];
+  // encrypt() wraps text in a visual (scrambled) copy plus an .sr-only original
+  const plain = (el) => (el?.querySelector(".sr-only") || el)?.textContent.trim() || "";
 
-  // The GitHub graph is drawn as a plaque in the mountain's foot on wide screens: same grid,
-  // same characters, no CSS box. contributions() hands its data over through this hook.
-  let contrib = null;
-  const inFoot = matchMedia("(min-width: 1100px)");
-  // Transparent link laid over the plaque: the art itself is plain characters
-  const footLink = document.createElement("a");
-  footLink.className = "foot-link";
-  footLink.target = "_blank";
-  footLink.rel = "noopener";
-  footLink.hidden = true;
-  // Invisible copy of the name over its place in the plaque's top edge: only its glitch
-  // layers show, so the link flickers gold and purple on hover like the other links
-  const footName = document.createElement("span");
-  footName.className = "foot-name";
-  footLink.append(footName);
-  fig.append(footLink);
-  const runNameGlitch = addLinkGlitch(footName);
-  if (runNameGlitch) {
-    footLink.addEventListener("mouseenter", runNameGlitch);
-    footLink.addEventListener("focus", runNameGlitch);
-  }
-  window.__setContrib = (data) => { contrib = data; renderArt(); };
-  inFoot.addEventListener("change", () => renderArt());
+  // ---- Timeline: one row per entry, newest first. A row opens in place, under itself, so
+  // nothing covers the clip; the real entry nodes are moved in (their video handlers keep
+  // working) and moved back when the row closes ----
+  let current = -1;
+  const items = entries.map((li, i) => {
+    const title = plain(li.querySelector("h4"));
+    const item = document.createElement("li");
+    item.className = "tl-item" + (li.dataset.year === "Now" ? " tl-item--now" : "");
+    item.style.setProperty("--i", i);
+    item.innerHTML =
+      '<button type="button" class="tl-entry" aria-expanded="false"><span class="tl-year"></span>' +
+      '<span class="tl-title"></span><span class="tl-go" aria-hidden="true">+</span></button>' +
+      '<div class="tl-detail" hidden></div>';
+    const b = item.querySelector("button");
+    b.querySelector(".tl-year").textContent = li.dataset.year === "Now" ? TEXT.Now : li.dataset.year;
+    b.querySelector(".tl-title").textContent = title;
+    b.addEventListener("click", () => toggle(i));
+    list.append(item);
+    return { item, b, detail: item.querySelector(".tl-detail") };
+  });
+  const meta = document.getElementById("journeyMeta");
+  if (meta) meta.textContent = `${entries.length} ${TEXT.stops} · ${entries.at(-1).dataset.year} → ${TEXT.now}`;
 
-  // The journey entries from base camp up to where the climb stands today.
-  // `at` is a hand-placed [column, row] on the art grid: the climb stops on the second peak,
-  // far below the summit, to show how much is still ahead (the seeded terrain never moves).
-  // `via` bends the trail between a point and the next one without adding a marker.
-  // `phone` replaces both on narrow screens: the columns are much tighter there, so the
-  // climb starts at the bottom, in front of the mountain, and zigzags up to the same peak.
-  const POINTS = [
-    { id: "fortnite", year: "2018", at: [8, 49], phone: [70, 62] },
-    { id: "games", year: "2023", at: [13, 44], phone: [46, 58], via: [[17, 42]] },
-    { id: "water", year: "2024", at: [20, 39], phone: [22, 53], via: [[23, 40]] },
-    { id: "imp", year: "2025", at: [27, 42], phone: [40, 48] },
-    { id: "crm", year: "2026", at: [34, 37], phone: [64, 44] },
-    { id: "alfi", year: "2026", repeat: true, at: [40, 36], phone: [46, 39] },
-    { id: "j3", year: "2026", repeat: true, at: [45, 33], phone: [26, 35] },
-    { id: "j1", year: "2026", repeat: true, at: [50, 29], phone: [40, 29], via: [[51, 26]] },
-    { id: "dropout", year: null, at: [53, 23], phone: [53, 23] },
-  ];
-  POINTS.forEach((p) => (p.li = document.querySelector(`li[data-point="${p.id}"]`)));
-
-  // Seeded so the mountain looks the same on every visit
-  let seed = 7;
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const table = Array.from({ length: 256 }, rand);
-  // Fixed shuffle of 0..255. It used to be Array.sort(() => rand() - 0.5), but a random
-  // comparator gives a different order in every JS engine (even between V8 versions), so
-  // Safari drew another mountain than Chrome. A literal table makes the terrain identical
-  // everywhere; these values are what Chrome produced for the old code.
-  const perm = [
-    156, 126, 48, 55, 79, 76, 75, 73, 95, 40, 0, 6, 20, 67, 41, 1, 127, 84, 103, 19, 2, 36, 107, 78, 24, 5, 27, 94, 46, 189, 142, 113,
-    16, 223, 196, 222, 49, 195, 112, 114, 108, 137, 96, 194, 63, 61, 17, 47, 39, 3, 77, 199, 50, 193, 34, 42, 209, 10, 60, 132, 211, 213, 23, 143,
-    200, 197, 180, 188, 30, 81, 172, 33, 15, 111, 66, 116, 192, 215, 219, 9, 221, 210, 69, 181, 65, 21, 218, 203, 22, 207, 206, 153, 59, 101, 53, 51,
-    147, 217, 125, 198, 4, 149, 208, 97, 177, 89, 205, 102, 106, 68, 32, 220, 170, 128, 202, 52, 7, 187, 216, 100, 71, 212, 160, 83, 152, 214, 13, 139,
-    204, 120, 161, 166, 64, 151, 201, 183, 169, 18, 105, 157, 29, 91, 104, 235, 38, 133, 144, 176, 253, 245, 70, 158, 251, 54, 134, 138, 168, 86, 186, 224,
-    99, 12, 225, 72, 146, 115, 26, 255, 244, 58, 35, 43, 242, 92, 28, 249, 175, 8, 229, 226, 117, 135, 184, 241, 227, 11, 236, 162, 87, 93, 163, 190,
-    252, 232, 74, 136, 231, 56, 85, 247, 230, 130, 167, 131, 123, 240, 164, 248, 228, 185, 14, 25, 37, 179, 44, 234, 45, 238, 62, 57, 98, 165, 246, 90,
-    80, 237, 141, 171, 118, 182, 243, 178, 82, 109, 250, 122, 173, 174, 254, 239, 121, 191, 110, 119, 129, 124, 233, 140, 150, 145, 148, 155, 88, 31, 159, 154,
-  ];
-  const smooth = (t) => t * t * (3 - 2 * t);
-  const lattice = (i, j) => table[(perm[i & 255] + j) & 255];
-  const noise = (x, y) => {
-    const i = Math.floor(x), j = Math.floor(y), fx = smooth(x - i), fy = smooth(y - j);
-    const a = lattice(i, j), b = lattice(i + 1, j), c = lattice(i, j + 1), d = lattice(i + 1, j + 1);
-    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-  };
-  // Ridged noise has sharp crests, which is what eroded rock looks like
-  const ridged = (x, y) => {
-    let sum = 0, amp = 0.5, f = 1;
-    for (let o = 0; o < 5; o++) {
-      const n = 1 - Math.abs(2 * noise(x * f + o * 13.7, y * f + o * 7.3) - 1);
-      sum += n * n * amp;
-      amp *= 0.5;
-      f *= 2.1;
-    }
-    return sum;
-  };
-
-  // The terrain is a real heightfield: flat-faced pyramids (so faces catch the light
-  // like Everest's) roughened with ridged noise.
-  // [x, depth, height, radius, faces, rotation, falloff (optional; above 1 is concave)]
-  const PEAKS = [
-    [1.72, 1.25, 1.0, 0.98, 4, 1.05],
-    [1.0, 0.9, 0.58, 0.62, 3, 0.0],
-    [2.5, 1.05, 0.68, 0.66, 4, 1.1],
-    [0.28, 1.5, 0.5, 0.6, 3, 0.9],
-    [3.0, 1.6, 0.44, 0.55, 3, 0.1],
-    [0.5, 0.3, 0.2, 0.42, 3, 0.4],
-    [2.3, 0.26, 0.2, 0.45, 3, 1.3],
-    [1.45, 0.42, 0.14, 0.4, 3, 2.0],
-  ];
-  // The full-bleed desktop framing is one colossal mountain, not a range: the main peak
-  // rises from a vast massif whose flanks run off both edges. The massif falls off
-  // concavely, like a real mountain: steep near the top and gentle toward the valleys.
-  const WIDE_PEAKS = [
-    [1.72, 1.25, 1.0, 0.98, 4, 1.05],
-    [1.72, 1.2, 0.62, 5.4, 4, 1.05, 1.6],
-    // A shoulder on the left flank that ends in a clear point above the trailhead
-    [0.15, 1.15, 0.47, 1.1, 3, 0.3],
-  ];
-  let peaks = PEAKS;
-  const height = (x, y) => {
-    // Two octaves of warp so ridgelines wander instead of running ruler-straight
-    const wx = x + (noise(x * 1.7 + 40, y * 1.7) - 0.5) * 0.3 + (noise(x * 4.3 + 11, y * 4.3 + 60) - 0.5) * 0.1;
-    const wy = y + (noise(x * 1.7, y * 1.7 + 90) - 0.5) * 0.3 + (noise(x * 4.3 + 70, y * 4.3 + 23) - 0.5) * 0.1;
-    let h = 0;
-    for (const [cx, cy, ph, r, faces, rot, fall = 1.12] of peaks) {
-      const dx = wx - cx, dy = wy - cy;
-      let d = 0;
-      for (let k = 0; k < faces; k++) {
-        const a = rot + (k * 2 * Math.PI) / faces;
-        d = Math.max(d, (dx * Math.cos(a) + dy * Math.sin(a)) / (r * (0.8 + 0.4 * table[(k * 37 + faces * 11) & 255])));
-      }
-      h = Math.max(h, ph * Math.pow(Math.max(0, 1 - d), fall));
-    }
-    // Broad ridged swells carve spurs and hollows into the flanks, so the outline is
-    // irregular like eroded terrain rather than a clean geometric cone
-    h *= 0.8 + 0.45 * ridged(x * 0.9 + 31, y * 0.9 + 17);
-    return h + ridged(x * 2.4, y * 2.4) * (0.12 + 0.24 * h);
-  };
-
-  // Everything that depends on the framing: projection, shading, route and markers
-  function build(view) {
-    ({ COLS, ROWS } = view);
-    peaks = view === VIEWS.wide ? WIDE_PEAKS : PEAKS;
-    // Side view: walk each column from the camera into the distance and keep what is
-    // not hidden behind nearer terrain.
-    const { X0, W, RISE, DROP } = view;
-    // K stretches the whole projection vertically so the peak towers over the route
-    // The walk starts in front of the scene (negative depth) so the bottom rows show real
-    // foreground slopes instead of a flat cut through the terrain.
-    const NEAR = -1, D = 2, STEPS = 480, TILT = 2.2 * view.K;
-    const hit = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
-    for (let cx = 0; cx < COLS; cx++) {
-      const x = X0 + ((cx + 0.5) / COLS) * W;
-      let minRow = ROWS, py = NEAR;
-      for (let s = 0; s <= STEPS; s++) {
-        const y = NEAR + (s / STEPS) * (D - NEAR);
-        const h = height(x, y);
-        const r = Math.round(ROWS + DROP - h * RISE - y * TILT);
-        if (r < minRow) {
-          // One step can uncover several rows on a steep face. Each row gets its own
-          // point along the slope; reusing one sample painted vertical streaks.
-          for (let k = Math.max(0, r); k < minRow; k++) {
-            const yi = py + (y - py) * ((minRow - k) / (minRow - r));
-            hit[k][cx] = { x, y: yi, h: height(x, yi) };
-          }
-          minRow = r;
-        }
-        py = y;
-      }
-    }
-
-    // Low sun from the left: brightness per cell from the surface normal, a cast shadow,
-    // snow above the snow line (bare rock where it is too steep) and haze with distance.
-    const SUN = (() => { const v = [-0.72, -0.32, 0.5], m = Math.hypot(...v); return v.map((c) => c / m); })();
-    const shade = (p) => {
-      const e = 0.012;
-      const hx = (height(p.x + e, p.y) - height(p.x - e, p.y)) / (2 * e);
-      const hy = (height(p.x, p.y + e) - height(p.x, p.y - e)) / (2 * e);
-      const m = Math.hypot(hx, hy, 1);
-      let lit = Math.max(0, (-hx * SUN[0] - hy * SUN[1] + SUN[2]) / m);
-      if (lit > 0) {
-        for (let t = 0.03; t < 0.9; t += 0.03) {
-          if (height(p.x + SUN[0] * t, p.y + SUN[1] * t) > p.h + SUN[2] * t + 0.01) { lit *= 0.25; break; }
-        }
-      }
-      const snow = p.h > view.SNOW + 0.2 * noise(p.x * 3.1, p.y * 3.1) && 1 / m > 0.3 + 0.16 * noise(p.x * 9, p.y * 9);
-      // Rock is not one flat tone: strata bands by altitude plus gullies
-      const rock = 0.1 + 0.34 * ridged(p.x * 6, p.y * 6) + 0.24 * ridged(p.x * 15 + 3, p.y * 15 + 8) + 0.05 * noise(p.h * 34 + noise(p.x * 3, p.y * 3) * 3, 1.5);
-      const fog = Math.max(0, Math.min(1, (p.y - 0.5) / 1.7)) * 0.5;
-      // Skylight keeps some relief inside the shadows instead of one flat tone
-      const ambient = 0.05 + 0.22 * (1 / m) * (0.5 + noise(p.x * 11, p.y * 11));
-      const b = (snow ? 1 : rock) * (ambient + 0.9 * lit) * (1 - fog) + 0.16 * fog;
-      return { b, snow, hx, steep: 1 / m < 0.62 };
-    };
-
-    const solid = (r, c) => r >= 0 && r < ROWS && c >= 0 && c < COLS && hit[r][c] !== null;
-    const cells = hit.map((row, r) =>
-      row.map((p, c) => {
-        if (!p) return null;
-        const s = shade(p);
-        const cls = s.snow
-          ? s.b > 0.5 ? (p.h > 0.95 ? "glow" : "sn") : "ss"
-          : p.y > 1.45 ? "far" : s.b > 0.2 ? (p.h < 0.22 ? "rl rl-lo" : "rl") : "rs";
-        // Outline against the sky, and a few strokes along the fall line on steep rock
-        let ch = null;
-        const skyL = !solid(r, c - 1), skyR = !solid(r, c + 1);
-        if (skyL && skyR) ch = "^";
-        else if (skyL) ch = "/";
-        else if (skyR) ch = "\\";
-        else if (!s.snow && s.steep && lattice(c * 7, r * 13) < 0.16) ch = s.hx > 0 ? "/" : "\\";
-        return { b: s.b, cls, ch };
-      })
-    );
-
-    const top = Array.from({ length: COLS }, (_, c) => {
-      let r = 0;
-      while (r < ROWS && !cells[r][c]) r++;
-      return r;
-    });
-    const summitRow = Math.min(...top);
-    const summitCols = top.map((r, c) => (r === summitRow ? c : -1)).filter((c) => c >= 0);
-    const summitX = summitCols[summitCols.length >> 1];
-
-    const phone = narrow.matches;
-    POINTS.forEach((p) => ([p.x, p.y] = phone ? p.phone : p.at));
-    const trail = POINTS.flatMap((p) => (phone ? [p.phone] : [p.at, ...(p.via || [])])).map(([x, y]) => ({ x, y }));
-    const last = trail.length - 1;
-    const route = new Set();
-    for (let i = 0; i < last; i++) {
-      const p0 = trail[Math.max(0, i - 1)];
-      const p1 = trail[i];
-      const p2 = trail[i + 1];
-      const p3 = trail[Math.min(last, i + 2)];
-      const steps = Math.max(Math.abs(p2.x - p1.x), Math.abs(p2.y - p1.y)) * 2;
-      for (let k = 0; k <= steps; k++) {
-        const t = k / steps, t2 = t * t, t3 = t2 * t;
-        const curve = (a, b, c, d) => 0.5 * (
-          2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3
-        );
-        const x = Math.round(curve(p0.x, p1.x, p2.x, p3.x));
-        const y = Math.round(curve(p0.y, p1.y, p2.y, p3.y));
-        route.add(y * COLS + x);
-      }
-    }
-    // Spindrift blowing off the summit
-    const sky = new Map();
-    for (let k = 2; k < 26; k++) {
-      const r = summitRow + Math.round(k * 0.07 + (lattice(k, 3) - 0.5) * 1.6);
-      const c = summitX + k;
-      if (r >= 0 && c < COLS && !solid(r, c) && lattice(k, 9) < 0.85 * (1 - k / 26)) {
-        sky.set(r * COLS + c, { ch: "~-.'"[Math.floor(lattice(k, 5) * 4)], cls: "plume" });
-      }
-    }
-    // The dusk sky, drawn with the same characters as the terrain: horizontal strokes packed
-    // along the horizon and thinning into scattered dots higher up, tinted from yellow and
-    // orange at the horizon through lavender to deep violet. Below the horizon a few dashes
-    // stand for the sea. The render only uses it where the mountain has no cell.
-    const dusk = new Map();
-    {
-      const H = Math.round(ROWS * view.HORIZON);
-      for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-          const n = lattice(c * 7 + 3, r), n2 = lattice(c, r * 5 + 1);
-          if (r > H) {
-            if (n < 0.1 + 0.2 * Math.min(1, (r - H) / 6)) dusk.set(r * COLS + c, { ch: n2 < 0.5 ? "-" : "~", cls: "sk-sea" });
-            continue;
-          }
-          const d = (H - r) / H; // 0 at the horizon, 1 at the top
-          const p = (1 - d) ** 1.1 + 0.08;
-          if (n > p) continue;
-          const ch = d < 0.04 ? "=" : d < 0.14 ? (n2 < 0.7 ? "-" : "=") : d < 0.4 ? (n2 < 0.6 ? "-" : ".") : n2 < 0.6 ? "." : "'";
-          const cls = d < 0.05 ? "sk6" : d < 0.12 ? "sk5" : d < 0.22 ? "sk4" : d < 0.38 ? "sk3" : d < 0.58 ? "sk2" : d < 0.78 ? "sk1" : "sk0";
-          dusk.set(r * COLS + c, { ch, cls });
-        }
-      }
-    }
-    // Brightness becomes character density, as in an image-to-ASCII filter. On a dark page
-    // dense characters read as bright; on a light page it is the other way around.
-    const RAMP = " .:-=+*#%@";
-    // ASCII only, like the terrain: block glyphs come from a fallback font whose width
-    // would push the rest of the row and misalign the route markers
-    const GRAPH = [".", ":", "+", "#", "@"];
-    function footOverlay() {
-      const out = new Map();
-      footLink.hidden = true;
-      if (!contrib || view !== VIEWS.wide || !inFoot.matches) return out;
-      // Low in the foot band, in its right half (the mask fade is pushed down on desktop
-      // so the plaque stays readable down to its bottom edge)
-      const c0 = Math.round(COLS * 0.68), r0 = Math.round(ROWS * 0.85);
-      const weeks = contrib.rows[0].length;
-      const put = (x, y, ch, cls) => {
-        if (c0 + x >= 0 && c0 + x < COLS) out.set((r0 + y) * COLS + c0 + x, { ch, cls: cls + " cgb" });
-      };
-      const text = (x, y, str, cls) => [...str].forEach((ch, i) => put(x + i, y, ch, cls));
-      // A plaque carved into the rock: the terrain is cleared behind it and an ASCII frame
-      // (the mountain's own vocabulary, not a CSS box) sets it apart. One blank column
-      // pads each side of the 53 weeks.
-      const L = -2, R = weeks + 1, T = -1, B = 7;
-      for (let y = T; y <= B; y++) {
-        for (let x = L; x <= R; x++) {
-          const edgeX = x === L || x === R, edgeY = y === T || y === B;
-          put(x, y, edgeX && edgeY ? "+" : edgeY ? "-" : edgeX ? "|" : " ", "cgf");
-        }
-      }
-      // Every day is drawn, quiet ones as faint dots, so the matrix reads as a graph
-      contrib.rows.forEach((row, y) => row.forEach((d, x) => d && put(x, y, GRAPH[d.level], "cg" + d.level)));
-      // Name on the top edge (the whole plaque links to the profile), total beside it, and
-      // the legend on the bottom edge
-      text(0, T, ` @${contrib.user} `, "cgt");
-      const total = ` ${TEXT.contributions(contrib.total)} `;
-      text(weeks - total.length, T, total, "cgm");
-      const legend = [" ", ...TEXT.less, " ", ...GRAPH.flatMap((g) => [g, " "]), ...TEXT.more, " "];
-      legend.forEach((ch, i) => {
-        const gi = GRAPH.indexOf(ch);
-        put(weeks - legend.length + i, B, ch, gi >= 0 && i > TEXT.less.length + 1 ? "cg" + gi : "cgm");
-      });
-      footName.textContent = `@${contrib.user}`;
-      footName.dataset.text = footName.textContent;
-      footName.style.left = ((1 - L) / (R - L + 1)) * 100 + "%";
-      footLink.href = `https://github.com/${contrib.user}`;
-      footLink.setAttribute("aria-label", `GitHub @${contrib.user}`);
-      Object.assign(footLink.style, {
-        left: ((c0 + L) / COLS) * 100 + "%",
-        top: ((r0 + T) / ROWS) * 100 + "%",
-        width: ((R - L + 1) / COLS) * 100 + "%",
-        height: ((B - T + 1) / ROWS) * 100 + "%",
-      });
-      footLink.hidden = false;
-      return out;
-    }
-    function render() {
-      const dark = root.dataset.theme !== "light";
-      const foot = footOverlay();
-      const rows = [];
-      for (let r = 0; r < ROWS; r++) {
-        let out = "", cur = null, buf = "";
-        for (let c = 0; c < COLS; c++) {
-          let ch = " ", cls = "";
-          const cell = cells[r][c];
-          if (route.has(r * COLS + c)) { ch = "•"; cls = "rt"; }
-          else if (foot.has(r * COLS + c)) ({ ch, cls } = foot.get(r * COLS + c));
-          else if (cell) {
-            const level = Math.max(1, Math.min(9, Math.round(Math.pow(cell.b, 0.75) * 9)));
-            ch = cell.ch || RAMP[dark ? level : 10 - level];
-            cls = cell.cls;
-          } else if (sky.has(r * COLS + c)) ({ ch, cls } = sky.get(r * COLS + c));
-          else if (dusk.has(r * COLS + c)) ({ ch, cls } = dusk.get(r * COLS + c));
-          if (cls !== cur) {
-            if (buf) out += cur ? `<span class="${cur}">${buf}</span>` : buf;
-            cur = cls;
-            buf = "";
-          }
-          buf += ch === "<" ? "&lt;" : ch === "&" ? "&amp;" : ch;
-        }
-        rows.push(out + (buf ? (cur ? `<span class="${cur}">${buf}</span>` : buf) : ""));
-      }
-      art.innerHTML = rows.join("\n");
-    }
-    render();
-    renderArt = render;
-
-    // Markers laid over the art, positioned in percent of the character grid
-    list.replaceChildren();
-    buttons = POINTS.map((p, i) => {
-      if (!p.li) return null;
-      const li = document.createElement("li");
-      li.style.cssText = `left:${(((p.x + 0.5) / COLS) * 100).toFixed(2)}%;top:${(((p.y + 0.5) / ROWS) * 100).toFixed(2)}%;--i:${i}`;
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "mtn-pt" + (i === POINTS.length - 1 ? " mtn-pt--top" : "");
-      b.innerHTML = '<span class="pt-dot" aria-hidden="true">◉</span><span class="pt-year"></span><span class="pt-name"></span>';
-      b.addEventListener("click", () => openPoint(i, b));
-      li.append(b);
-      list.append(li);
-      return b;
-    });
-    syncLabels();
-    fit();
+  function shut() {
+    if (current === -1) return;
+    const { item, b, detail } = items[current];
+    detail.querySelectorAll("video").forEach((v) => v.pause());
+    entries[current].replaceChildren(...detail.childNodes);
+    detail.hidden = true;
+    item.classList.remove("open");
+    b.setAttribute("aria-expanded", "false");
+    current = -1;
   }
 
-  // The glyph width depends on the font that actually loaded, so measure it and size the
-  // art to fill the container exactly (markers are placed in percent of the grid).
-  function fit() {
-    const w = art.parentElement.clientWidth;
-    if (!w) return;
-    // Glyph advances can round differently per size, so converge in a few passes
-    let size = (w / (COLS * 0.6)) || 12;
-    for (let k = 0; k < 4; k++) {
-      art.style.fontSize = size.toFixed(3) + "px";
-      const natural = art.getBoundingClientRect().width;
-      if (Math.abs(natural - w) < 0.5) break;
-      size *= w / natural;
-    }
-    footLink.style.fontSize = art.style.fontSize;
-  }
-
-  // Labels are read from the journey entries, which own the titles
-  function syncLabels() {
-    POINTS.forEach((p, i) => {
-      const b = buttons[i];
-      if (!b) return;
-      // encrypt() wraps text in a visual (scrambled) copy plus an .sr-only original
-      const h4 = p.li.querySelector("h4");
-      const title = (h4?.querySelector(".sr-only") || h4)?.textContent.trim() || "";
-      // A year shown by the point just below is not repeated, and the year still running is
-      // not labelled yet (it shows up by itself once it is over); screen readers still get both
-      const running = p.year === String(new Date().getFullYear());
-      b.querySelector(".pt-year").textContent = p.repeat || running ? "" : (p.year ?? TEXT.now);
-      b.querySelector(".pt-name").textContent = title;
-      b.setAttribute("aria-label", `${p.year ?? TEXT.now} — ${title}`);
-    });
-  }
-
-  const narrow = matchMedia("(max-width: 640px)");
-  build(narrow.matches ? VIEWS.narrow : VIEWS.wide);
-  narrow.addEventListener("change", (e) => build(e.matches ? VIEWS.narrow : VIEWS.wide));
-  new MutationObserver(() => renderArt()).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
-  new ResizeObserver(fit).observe(fig);
-  document.fonts?.ready.then(fit);
-
-  // Panel: the real journey nodes are moved in (so their video handlers keep working)
-  // and moved back on close.
-  let current = -1, opener = null;
-
-  function show(i) {
-    const p = POINTS[i];
+  function toggle(i) {
+    const was = current;
+    shut();
+    if (was === i) return;
+    const { item, b, detail } = items[i];
     current = i;
-    body.replaceChildren(...p.li.childNodes);
-    pathEl.textContent = `~/climb/${p.year ?? TEXT.now}`;
-    panel.hidden = false;
-    fig.classList.add("dim");
-    root.classList.add("mtn-open");
-    const ws = [...body.querySelectorAll(".w")];
+    detail.replaceChildren(...entries[i].childNodes);
+    detail.hidden = false;
+    item.classList.add("open");
+    b.setAttribute("aria-expanded", "true");
+    const ws = [...detail.querySelectorAll(".w")];
     ws.forEach((w) => {
       delete w.dataset.done;
       w.classList.remove("done");
       w.textContent = w.dataset.o;
     });
-    ws.forEach((w, k) => setTimeout(() => reveal(w, true), 120 + k * 12));
-    closeBtn.focus({ preventScroll: true });
+    ws.forEach((w, k) => setTimeout(() => reveal(w, true), 60 + k * 8));
   }
 
-  function openPoint(i, btn) {
-    if (switching || current !== -1) return;
-    opener = btn;
-    if (reduce) return show(i);
-    switching = true;
-    bigGlitch(() => show(i)).then(() => { switching = false; });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") shut(); });
+
+  // ---- Backdrop: the clip, quiet, behind the timeline ----
+  const canvas = document.getElementById("journeyBg");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const sample = document.createElement("canvas");
+  const sampleCtx = sample.getContext("2d", { willReadFrequently: true });
+  const { PHONE } = CLIP;
+  // The whole recording, not the intro's five-second cut: a loop that short repeats too often
+  // to sit behind a page someone reads. Fewer frames per second keep the sheet small.
+  const SHEET = { cols: 15, count: 202, w: 400, h: 225, fps: 12, src: "assets/hackathon/loop-frames.jpg?v=2" };
+  // Frames [from, to) of the sheet that the loop jumps over
+  const SKIP = [160, 168];
+  const RAMP = " .:-=+*#%@";
+  // Same grading as the intro: the sheet's gray already favors blue, and the brightest tones
+  // turn gold while the rest stays purple
+  const BLACK = 0.1, WHITE = 0.9;
+  // Pushes each cell away from its neighbours so edges survive the downscale to characters
+  const SHARPEN = 1.6;
+  const TONES = [[0.62, "--purple"], [1, "--gold"]];
+  const sheet = new Image();
+  let size = 0, cellW = 0, cols = 0, rows = 0, frame = 0, last = 0, ready = false;
+
+  function resize() {
+    const { width, height } = canvas.getBoundingClientRect();
+    if (!width || !height) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Small characters: the clip only reads as people and screens with this many of them
+    size = PHONE ? 5 : 7;
+    ctx.font = `${size}px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.textBaseline = "top";
+    cellW = ctx.measureText("@").width;
+    cols = sample.width = Math.ceil(width / cellW);
+    rows = sample.height = Math.ceil(height / size);
   }
 
-  function close() {
-    if (current === -1) return;
-    body.querySelectorAll("video").forEach((v) => v.pause());
-    POINTS[current].li.replaceChildren(...body.childNodes);
-    current = -1;
-    panel.hidden = true;
-    fig.classList.remove("dim");
-    root.classList.remove("mtn-open");
-    opener?.focus({ preventScroll: true });
+  function draw(time) {
+    if (!ready || !cols) return;
+    // Same crop as object-fit: cover, measured in page pixels because characters are not square
+    const ratio = (cols * cellW) / (rows * size);
+    const sw = Math.min(SHEET.w, SHEET.h * ratio), sh = Math.min(SHEET.h, SHEET.w / ratio);
+    // The loop runs up to the handshake on stage and skips what follows it, before the check
+    let n = Math.floor(time * SHEET.fps) % (SHEET.count - (SKIP[1] - SKIP[0]));
+    if (n >= SKIP[0]) n += SKIP[1] - SKIP[0];
+    sampleCtx.drawImage(sheet, (n % SHEET.cols) * SHEET.w + (SHEET.w - sw) / 2, Math.floor(n / SHEET.cols) * SHEET.h + (SHEET.h - sh) / 2, sw, sh, 0, 0, cols, rows);
+    const { data } = sampleCtx.getImageData(0, 0, cols, rows);
+    // Dense characters are dark on the light theme, so the ramp flips to avoid a negative image
+    const invert = currentTheme() === "light";
+    const css = getComputedStyle(root);
+    const inks = TONES.map(([, token]) => css.getPropertyValue(token).trim());
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let y = 0; y < rows; y++) {
+      const lines = TONES.map(() => "");
+      for (let x = 0; x < cols; x++) {
+        const at = (yy, xx) => data[(Math.min(rows - 1, Math.max(0, yy)) * cols + Math.min(cols - 1, Math.max(0, xx))) * 4] / 255;
+        const lum = at(y, x), around = (at(y - 1, x) + at(y + 1, x) + at(y, x - 1) + at(y, x + 1)) / 4;
+        const light = Math.min(1, Math.max(0, (lum + (lum - around) * SHARPEN - BLACK) / (WHITE - BLACK)));
+        const ch = RAMP[Math.round((invert ? 1 - light : light) * (RAMP.length - 1))];
+        const tone = TONES.findIndex(([until]) => light <= until);
+        for (let t = 0; t < lines.length; t++) lines[t] += t === tone ? ch : " ";
+      }
+      // One pass per color: a full line of text is far cheaper to draw than loose characters
+      lines.forEach((line, t) => {
+        if (!line.trim()) return;
+        ctx.fillStyle = inks[t];
+        ctx.fillText(line, 0, y * size);
+      });
+    }
   }
 
-  closeBtn.addEventListener("click", close);
-  panel.addEventListener("click", (e) => { if (e.target === panel) close(); });
-  addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  const visible = () => root.dataset.view === "journey" && !document.hidden;
+
+  function loop(now) {
+    frame = 0;
+    if (!visible()) return;
+    frame = requestAnimationFrame(loop);
+    if (now - last >= 1000 / SHEET.fps) { last = now; draw(now / 1000); }
+  }
+
+  function sync() {
+    if (!visible()) return;
+    // The sheet is fetched the first time the page is opened, or by prefetch() before that
+    if (!sheet.src) sheet.src = SHEET.src;
+    if (reduce) draw(9);
+    else if (!frame) frame = requestAnimationFrame(loop);
+  }
+
+  sheet.addEventListener("load", () => {
+    sheet.decode().catch(() => {}).then(() => { ready = true; resize(); draw(9); sync(); });
+  });
+  addEventListener("resize", () => { resize(); if (reduce) draw(9); });
+  document.addEventListener("visibilitychange", sync);
+  // The view switches in the middle of the big glitch; starting the clip there would add its
+  // first, heaviest frame to the glitch's busiest one, so it waits for the glitch to settle
+  new MutationObserver(() => setTimeout(() => { resize(); sync(); }, reduce ? 0 : 540))
+    .observe(root, { attributes: true, attributeFilter: ["data-view", "data-theme"] });
+  document.fonts?.ready.then(resize);
+  resize();
+  sync();
+  // Warm the cache once the landing is idle, so the page opens with the clip already there
+  // (the intro has usually downloaded it by then); skipped when the visitor saves data
+  if (!navigator.connection?.saveData) {
+    setTimeout(() => { if (!sheet.src) sheet.src = SHEET.src; }, 3000);
+  }
 })();
 
 // Contribuciones de GitHub dibujadas con caracteres

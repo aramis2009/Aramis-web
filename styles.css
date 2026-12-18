@@ -724,7 +724,7 @@ html:not([data-view]) .route [data-nav="mountain"] { display: none; }
 .bg-purple img { filter: grayscale(1) sepia(1) hue-rotate(235deg) saturate(5); }
 .bg-gold img { filter: grayscale(1) sepia(1) saturate(4); }
 .bg-noise { position: absolute; inset: 0; }
-.bg-noise i { position: absolute; display: block; }
+.bg-noise { width: 100%; height: 100%; }
 
 /* Motion */
 @keyframes blink { 50% { opacity: 0; } }
