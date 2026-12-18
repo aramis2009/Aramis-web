@@ -1,3 +1,16 @@
+// Language: the page is written in English and every translated element carries its Spanish
+// copy in data-es. It is swapped in before anything else reads or scrambles the text.
+const LANG = (() => { try { return localStorage.getItem("lang") === "es" ? "es" : "en"; } catch { return "en"; } })();
+if (LANG === "es") {
+  document.documentElement.lang = "es";
+  document.querySelectorAll("[data-es]").forEach((el) => (el.innerHTML = el.dataset.es));
+  document.querySelectorAll("[data-es-label]").forEach((el) => el.setAttribute("aria-label", el.dataset.esLabel));
+}
+document.getElementById("langToggle")?.addEventListener("click", () => {
+  try { localStorage.setItem("lang", LANG === "es" ? "en" : "es"); } catch {}
+  location.reload();
+});
+
 // Rebuild the portrait as a color halftone made of small dots.
 const dotPortraitPixels = new WeakMap();
 
@@ -96,11 +109,30 @@ const DIGITS = "0123456789";
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Strings assembled at runtime; everything static is written straight into the HTML
-const TEXT = {
+const TEXT = LANG === "es" ? {
+  copied: "Copiado ✓",
+  less: "menos",
+  more: "más",
+  now: "ahora",
+  Now: "Ahora",
+  stops: "paradas",
+  soundOn: "♪ Activar sonido",
+  soundOff: "♪ Silenciar",
+  playing: "sonando ahora",
+  played: "lo último",
+  contributions: (n) => `${n} contribucion${n === 1 ? "" : "es"}`,
+  ariaYear: (n) => `${n} contribuciones en GitHub el último año`,
+} : {
   copied: "Copied ✓",
   less: "less",
   more: "more",
   now: "now",
+  Now: "Now",
+  stops: "stops",
+  soundOn: "♪ Sound on",
+  soundOff: "♪ Sound off",
+  playing: "now playing",
+  played: "last played",
   contributions: (n) => `${n} contribution${n === 1 ? "" : "s"}`,
   ariaYear: (n) => `${n} GitHub contributions in the last year`,
 };
@@ -911,7 +943,7 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
   soundBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     audio.muted = !audio.muted;
-    soundBtn.textContent = audio.muted ? "♪ Sound on" : "♪ Sound off";
+    soundBtn.textContent = audio.muted ? TEXT.soundOn : TEXT.soundOff;
   });
   sheet.addEventListener("error", () => leave({ glitch: false }));
   // A missing song leaves the intro silent instead of offering a button that does nothing
@@ -1272,7 +1304,7 @@ addEventListener("popstate", () => goTo(viewFromHash(), { push: false }));
     if (!r.ok) return;
     const t = await r.json();
     if (!t.title) return;
-    el.querySelector(".np-state").textContent = t.playing ? "now playing" : "last played";
+    el.querySelector(".np-state").textContent = t.playing ? TEXT.playing : TEXT.played;
     el.querySelector(".np-track").textContent = `${t.title} · ${t.artist}`;
     if (t.url) el.href = t.url;
     el.hidden = false;

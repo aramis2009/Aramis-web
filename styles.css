@@ -161,6 +161,8 @@ html[data-view="start"] .meta .dot { display: none; }
   transition: transform .4s ease, opacity .2s;
 }
 .theme-toggle:hover { transform: rotate(45deg); }
+.lang-toggle { padding: 4px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; letter-spacing: .14em; cursor: pointer; transition: color .2s; }
+.lang-toggle:hover, .lang-toggle:focus-visible { color: var(--fg); outline: none; }
 .icon-moon { display: none; }
 :root[data-theme="light"] .icon-sun { display: none; }
 :root[data-theme="light"] .icon-moon { display: block; }
