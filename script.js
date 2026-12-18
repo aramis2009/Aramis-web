@@ -114,8 +114,7 @@ const TEXT = LANG === "es" ? {
   less: "menos",
   more: "más",
   now: "ahora",
-  Now: "Ahora",
-  stops: "paradas",
+  Present: "Presente",
   soundOn: "♪ Activar sonido",
   soundOff: "♪ Silenciar",
   playing: "sonando ahora",
@@ -127,8 +126,7 @@ const TEXT = LANG === "es" ? {
   less: "less",
   more: "more",
   now: "now",
-  Now: "Now",
-  stops: "stops",
+  Present: "Present",
   soundOn: "♪ Sound on",
   soundOff: "♪ Sound off",
   playing: "now playing",
@@ -987,21 +985,19 @@ const CLIP = (() => {
   const items = entries.map((li, i) => {
     const title = plain(li.querySelector("h4"));
     const item = document.createElement("li");
-    item.className = "tl-item" + (li.dataset.year === "Now" ? " tl-item--now" : "");
+    item.className = "tl-item" + (li.dataset.year === "Present" ? " tl-item--now" : "");
     item.style.setProperty("--i", i);
     item.innerHTML =
       '<button type="button" class="tl-entry" aria-expanded="false"><span class="tl-year"></span>' +
       '<span class="tl-title"></span><span class="tl-go" aria-hidden="true">+</span></button>' +
       '<div class="tl-detail" hidden></div>';
     const b = item.querySelector("button");
-    b.querySelector(".tl-year").textContent = li.dataset.year === "Now" ? TEXT.Now : li.dataset.year;
+    b.querySelector(".tl-year").textContent = li.dataset.year === "Present" ? TEXT.Present : li.dataset.year;
     b.querySelector(".tl-title").textContent = title;
     b.addEventListener("click", () => toggle(i));
     list.append(item);
     return { item, b, detail: item.querySelector(".tl-detail") };
   });
-  const meta = document.getElementById("journeyMeta");
-  if (meta) meta.textContent = `${entries.length} ${TEXT.stops} · ${entries.at(-1).dataset.year} → ${TEXT.now}`;
 
   function shut() {
     if (current === -1) return;

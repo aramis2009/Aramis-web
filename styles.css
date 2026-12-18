@@ -684,8 +684,6 @@ html[data-view="journey"] .top { margin-bottom: 8px; }
 }
 .journey-title { margin: 40px 0 24px; font-size: 12px; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .journey-title::before { content: "~/"; color: var(--purple); }
-.journey-meta { margin-left: 12px; opacity: .7; }
-.journey-meta::before { content: "· "; }
 .timeline { list-style: none; }
 .tl-item { animation: rise .5s ease both; animation-delay: calc(var(--i) * .04s + .1s); }
 .tl-entry {
